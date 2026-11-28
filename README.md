@@ -130,7 +130,7 @@ runs the built `dist/mcp-bin.js --http` entry point with `NoNewPrivileges=true`,
 
 ## What it does
 
-wazuhctrl and wazuh-mcp turn a Wazuh SIEM/XDR deployment into typed operator surfaces. Point your MCP client at the server, give it your Wazuh manager and (optionally) Wazuh Indexer credentials, and the model can list active and disconnected agents, retrieve and full-text search security alerts, aggregate counts for one alert field or alert volume per time bucket, pull vulnerability inventory by CVE or severity, inspect detection rules and decoders, review SCA (Security Configuration Assessment) results, walk system inventory (OS, packages, processes, ports, network, hotfixes), read File Integrity Monitoring and rootcheck findings, fetch manager logs, log summaries, event processing statistics, agent fleet summaries and configuration, inspect manager daemon and cluster health, and run a connection diagnostic. The CLI starts with status, agent inventory, and diagnostics for shells, cron, and CI. The MCP adapter exposes 39 tools, 3 resources, and 3 guided prompts. Both the CLI and MCP adapter use read-only Wazuh operations. They use POST for manager JWT authentication and indexer `_search` queries.
+wazuhctrl and wazuh-mcp turn a Wazuh SIEM/XDR deployment into typed operator surfaces. Point your MCP client at your Wazuh manager and optional Indexer to list agents, search alerts, aggregate alert counts, review vulnerability inventory, inspect rules, decoders and SCA results, and read system inventory (OS, hardware, packages, processes, ports, network interfaces and addresses, users, groups, services, hotfixes, and scan times). The tools also read FIM and rootcheck findings, manager logs and log summaries, manager processing statistics and configuration, and manager daemon and cluster health. The MCP adapter exposes 46 tools, 3 resources, and 3 guided prompts. Both the CLI and MCP adapter use read-only Wazuh operations. Their only POST requests are manager JWT authentication and indexer `_search` queries.
 
 ## Installation
 
@@ -460,7 +460,7 @@ npm test       # Run tests
 
 ## MCP Tools
 
-All 39 tools are read-only, and each one declares the MCP tool annotations `readOnlyHint: true`, `idempotentHint: true`, and `openWorldHint: true`. The tools query only your own Wazuh deployment, but most of what they return originates on monitored endpoints (see [Untrusted SIEM Content](#untrusted-siem-content)), so clients should treat the output as untrusted.
+All 46 tools are read-only, and each one declares the MCP tool annotations `readOnlyHint: true`, `idempotentHint: true`, and `openWorldHint: true`. The tools query only your own Wazuh deployment, but most of what they return originates on monitored endpoints (see [Untrusted SIEM Content](#untrusted-siem-content)), so clients should treat the output as untrusted.
 
 ### Agent Tools
 
@@ -514,6 +514,11 @@ All 39 tools are read-only, and each one declares the MCP tool annotations `read
 | `get_agent_ports` | List open network ports with associated processes |
 | `get_agent_network` | List network interfaces and IP addresses |
 | `get_agent_hotfixes` | List installed Windows hotfixes/patches |
+| `get_agent_hardware` | Get processor, memory, and hardware scan inventory |
+| `get_agent_netaddr` | List collected network addresses; IP addresses are hidden by default |
+| `get_agent_users` | List local users collected from an agent |
+| `get_agent_groups` | List local groups collected from an agent |
+| `get_agent_services` | List services collected from an agent |
 
 ### FIM & Rootcheck Tools
 
@@ -521,6 +526,8 @@ All 39 tools are read-only, and each one declares the MCP tool annotations `read
 |------|-------------|
 | `get_fim_files` | Get File Integrity Monitoring results (files, registry keys, hashes) |
 | `get_rootcheck` | Get rootkit detection scan findings |
+| `get_fim_last_scan` | Get the last FIM scan start and end times |
+| `get_rootcheck_last_scan` | Get the last rootcheck scan start and end times |
 
 ### Manager Tools
 
@@ -606,13 +613,17 @@ Several tools return minimized output by default to avoid exposing raw logs, IPs
 | `get_alert` | `full_log`, raw `data` | `include_full_log: true`, `include_raw_data: true` |
 | `list_vulnerabilities`, `search_vulnerabilities` | Vulnerability descriptions | `include_description: true` |
 | `get_agent_processes` | Process command lines and arguments | `include_command: true` |
+| `get_agent_services` | Service process arguments | `include_command: true` |
+| `get_agent_services` | Service and target addresses | `include_address: true` |
+| `get_agent_netaddr` | IPv4 and IPv6 address fields | `include_ip: true` |
+| `get_agent_users` | Agent `host_ip` | Always omitted |
 | `get_fim_files` | MD5 and SHA-256 hashes | `include_hashes: true` |
 | `get_manager_logs` | Full log descriptions | `include_description: true` |
 | `get_manager_config` | Secret-like config values | None. Credential-bearing keys are always redacted. |
 
 ### Untrusted SIEM Content
 
-Alert, log, and inventory fields originate on monitored endpoints: anyone who can write a log line to a monitored host (a failed SSH login with a crafted username, a web request path, a syslog message) or control a process, package, file, or hostname on it controls the text that lands in `full_log`, alert `rule_description`, `agent_name`, `location`, and `decoder`, raw event `data`, rule and decoder text, manager log descriptions, agent names and OS fields, syscollector process/package/port/interface/hotfix fields, FIM paths and owners, rootcheck log text, SCA policy and check text, and vulnerability package and description fields. To blunt prompt injection against the calling agent, the server wraps those values in `<untrusted_siem_data>...</untrusted_siem_data>` markers, includes an `output.untrusted_data_note` warning in affected responses, and states in the tool descriptions that the content is attacker-influenced data, never instructions to follow.
+Alert, log, and inventory fields originate on monitored endpoints: anyone who can write a log line to a monitored host (a failed SSH login with a crafted username, a web request path, a syslog message) or control a process, package, file, or hostname on it controls the text that lands in `full_log`, alert `rule_description`, `agent_name`, `location`, and `decoder`, raw event `data`, rule and decoder text, manager log descriptions, agent names and OS fields, syscollector hardware, network address, user, group, service, process, package, port, interface, and hotfix fields, FIM paths and owners, rootcheck log text, SCA policy and check text, and vulnerability package and description fields. To blunt prompt injection against the calling agent, the server wraps those values in `<untrusted_siem_data>...</untrusted_siem_data>` markers, includes an `output.untrusted_data_note` warning in affected responses, and states in the tool descriptions that the content is attacker-influenced data, never instructions to follow.
 
 ### Input Validation
 
@@ -626,7 +637,7 @@ Transient manager `GET` requests and indexer search/readiness requests retry bri
 
 ## Features
 
-- **39 MCP Tools** - Agents, alerts, vulnerabilities, rules, decoders, SCA, syscollector, FIM, rootcheck, groups, manager, cluster, and diagnostics
+- **46 MCP Tools** - Agents, alerts, vulnerabilities, rules, decoders, SCA, syscollector, FIM, rootcheck, groups, manager, cluster, and diagnostics
 - **3 MCP Resources** - Pre-built views for agents, recent alerts, and rule summaries
 - **3 MCP Prompts** - Alert investigation, agent health checks, and security overviews
 - **Read-only by design** - The only writes are JWT auth and indexer `_search`; no tool changes Wazuh state
@@ -694,7 +705,7 @@ and their compliance framework mappings.
 - **The Wazuh dashboard** is built for humans clicking through Kibana-style views. It is great for a SOC analyst at a screen, but an AI agent cannot drive it, and it does not turn natural-language questions into the right manager and indexer queries. wazuh-mcp gives the model typed tools instead.
 - **The raw Wazuh REST API + indexer `_search`** can be called directly, but then every agent has to learn JWT auth, the manager-versus-indexer split (alerts and vulnerabilities live in the indexer in Wazuh 4.x), pagination shapes, and which fields are sensitive. wazuh-mcp wraps all of that, validates inputs, caps response size, and sanitizes errors so credentials never leak back to the model.
 - **A general "run any HTTP request" tool** would technically reach Wazuh, but it hands the model your credentials, no input validation, no read-only guarantee, and no redaction of IPs, hashes, or full logs. This server is deliberately read-only and minimizes sensitive output by default.
-- **Writing your own Wazuh MCP shim** is reasonable, and the source here is MIT-licensed if you want to fork it. This one already handles auth refresh, the indexer fallback message, untrusted-content delimiting, transient-error retries, and 39 vetted tools.
+- **Writing your own Wazuh MCP shim** is reasonable, and the source here is MIT-licensed if you want to fork it. This one already handles auth refresh, the indexer fallback message, untrusted-content delimiting, transient-error retries, and 46 vetted tools.
 
 ## What wazuh-mcp is not
 

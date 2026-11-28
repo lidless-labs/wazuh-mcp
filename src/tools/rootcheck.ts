@@ -58,4 +58,31 @@ export function registerRootcheckTools(
       }
     }
   );
+
+  registerReadOnlyTool(
+    server,
+    "get_rootcheck_last_scan",
+    "Get the start and end time of the last rootcheck scan for a Wazuh agent.",
+    { agent_id: agentIdSchema },
+    async ({ agent_id }) => {
+      try {
+        const data = (await client.getRootcheckLastScan(agent_id)).data;
+        const lastScan = data.affected_items[0] ?? null;
+        return {
+          content: [
+            {
+              type: "text",
+              text: formatToolResponse({
+                agent_id,
+                last_scan: lastScan,
+                scan_in_progress: lastScan?.start != null && lastScan.end === null,
+              }),
+            },
+          ],
+        };
+      } catch (error) {
+        return toolErrorResponse(error);
+      }
+    }
+  );
 }
