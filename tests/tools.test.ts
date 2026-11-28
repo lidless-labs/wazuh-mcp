@@ -11,9 +11,10 @@ import { registerManagerTools } from "../src/tools/manager.js";
 import { registerClusterTools } from "../src/tools/cluster.js";
 import { registerSyscheckTools } from "../src/tools/syscheck.js";
 import { registerSyscollectorTools } from "../src/tools/syscollector.js";
+import { registerRootcheckTools } from "../src/tools/rootcheck.js";
 import { registerVulnerabilityTools } from "../src/tools/vulnerabilities.js";
 import { UNTRUSTED_DATA_NOTE } from "../src/tools/output.js";
-import type { WazuhClient } from "../src/client.js";
+import { WazuhClientError, type WazuhClient } from "../src/client.js";
 import type { WazuhConfig } from "../src/config.js";
 import { WazuhIndexerClient } from "../src/indexer-client.js";
 import * as indexerHttp from "../src/http.js";
@@ -1684,6 +1685,11 @@ describe("Syscollector Tools", () => {
   beforeEach(() => {
     mockClient = {
       getAgentProcesses: vi.fn(),
+      getAgentHardware: vi.fn(),
+      getAgentNetaddr: vi.fn(),
+      getAgentUsers: vi.fn(),
+      getAgentGroups: vi.fn(),
+      getAgentServices: vi.fn(),
     };
     tools = captureTools(registerSyscollectorTools, mockClient);
   });
@@ -1749,6 +1755,68 @@ describe("Syscollector Tools", () => {
     expect(processes[0].cmd).toBe(fenced("/bin/bash -lc secret"));
     expect(processes[0].argvs).toEqual([fenced("bash"), fenced("-lc"), fenced("secret")]);
   });
+
+  it("returns hardware and paginated inventory while hiding IP and MAC values by default", async () => {
+    const paginated = {
+      data: { affected_items: [{ user: { name: "analyst" }, name: "worker", address: "192.0.2.44", host_ip: "192.0.2.45", mac: "02:00:5e:10:00:01" }], total_affected_items: 2, failed_items: [], total_failed_items: 0 },
+      error: 0,
+      message: "ok",
+    };
+    vi.mocked(mockClient.getAgentHardware!).mockResolvedValue({
+      data: { affected_items: [{ cpu: { name: "Sample CPU" }, ram: { total: 2048 } }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
+    });
+    vi.mocked(mockClient.getAgentNetaddr!).mockResolvedValue(paginated as never);
+    vi.mocked(mockClient.getAgentUsers!).mockResolvedValue(paginated as never);
+    vi.mocked(mockClient.getAgentGroups!).mockResolvedValue(paginated as never);
+    vi.mocked(mockClient.getAgentServices!).mockResolvedValue(paginated as never);
+
+    const hardware = parseToolResult(await tools.get("get_agent_hardware")!({ agent_id: "001" })) as Record<string, unknown>;
+    expect(hardware.hardware).toMatchObject({ cpu: { name: fenced("Sample CPU") } });
+
+    const netaddr = parseToolResult(await tools.get("get_agent_netaddr")!({ agent_id: "001", limit: 1, offset: 1 })) as Record<string, unknown>;
+    expect(netaddr).toMatchObject({ total: 2, pagination: { total: 2, limit: 1, offset: 1, has_more: false }, output: { ip_included: false, mac_included: false } });
+    expect((netaddr.addresses as Array<Record<string, unknown>>)[0]).not.toHaveProperty("address");
+    expect((netaddr.addresses as Array<Record<string, unknown>>)[0]).not.toHaveProperty("host_ip");
+    expect((netaddr.addresses as Array<Record<string, unknown>>)[0]).not.toHaveProperty("mac");
+
+    for (const [toolName, outputName] of [["get_agent_users", "users"], ["get_agent_groups", "groups"], ["get_agent_services", "services"]]) {
+      const result = parseToolResult(await tools.get(toolName)!({ agent_id: "001", limit: 1, offset: 0 })) as Record<string, unknown>;
+      expect(result).toMatchObject({ total: 2, limit: 1, offset: 0, pagination: { total: 2, limit: 1, offset: 0, has_more: true } });
+      expect((result[outputName] as unknown[])).toHaveLength(1);
+      const item = (result[outputName] as Array<Record<string, unknown>>)[0];
+      expect(item.host_ip).toBeUndefined();
+      expect(item.name).toBe(fenced("worker"));
+    }
+  });
+
+  it("includes network addresses only when requested and reports unsupported endpoints on 404", async () => {
+    vi.mocked(mockClient.getAgentNetaddr!).mockResolvedValue({
+      data: { affected_items: [{ address: "192.0.2.44", mac: "02:00:5e:10:00:01" }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
+    } as never);
+    const result = parseToolResult(await tools.get("get_agent_netaddr")!({ agent_id: "001", include_ip: true, include_mac: true })) as Record<string, unknown>;
+    expect((result.addresses as Array<Record<string, unknown>>)[0]).toMatchObject({ address: "192.0.2.44", mac: "02:00:5e:10:00:01" });
+
+    vi.mocked(mockClient.getAgentUsers!).mockRejectedValue(new WazuhClientError("Not found", 404));
+    const unsupported = await tools.get("get_agent_users")!({ agent_id: "001", limit: 10, offset: 0 });
+    expect(unsupported.isError).toBe(true);
+    expect(parseToolResult(unsupported)).toEqual({ error: "This endpoint is not supported by this Wazuh version." });
+  });
+});
+
+describe("Rootcheck Tools", () => {
+  it("returns last scan times and a sanitized unsupported-version result", async () => {
+    const mockClient: Partial<WazuhClient> = { getRootcheckLastScan: vi.fn() };
+    const tools = captureTools(registerRootcheckTools, mockClient);
+    vi.mocked(mockClient.getRootcheckLastScan!).mockResolvedValue({
+      data: { affected_items: [{ start: "2026-01-02T00:00:00Z", end: "2026-01-02T00:01:00Z" }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
+    });
+    const result = parseToolResult(await tools.get("get_rootcheck_last_scan")!({ agent_id: "001" })) as Record<string, unknown>;
+    expect(result.last_scan).toEqual({ start: "2026-01-02T00:00:00Z", end: "2026-01-02T00:01:00Z" });
+
+    vi.mocked(mockClient.getRootcheckLastScan!).mockRejectedValue(new WazuhClientError("Not found", 404));
+    const unsupported = await tools.get("get_rootcheck_last_scan")!({ agent_id: "001" });
+    expect(parseToolResult(unsupported)).toEqual({ error: "This endpoint is not supported by this Wazuh version." });
+  });
 });
 
 describe("Syscheck Tools", () => {
@@ -1758,6 +1826,7 @@ describe("Syscheck Tools", () => {
   beforeEach(() => {
     mockClient = {
       getFimFiles: vi.fn(),
+      getFimLastScan: vi.fn(),
     };
     tools = captureTools(registerSyscheckTools, mockClient);
   });
@@ -1822,6 +1891,19 @@ describe("Syscheck Tools", () => {
 
     expect(files[0].md5).toBe("md5-value");
     expect(files[0].sha256).toBe("sha256-value");
+  });
+
+  it("returns the latest FIM scan times and maps unsupported versions clearly", async () => {
+    vi.mocked(mockClient.getFimLastScan!).mockResolvedValue({
+      data: { affected_items: [{ start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:05:00Z" }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
+    });
+    const tools = captureTools(registerSyscheckTools, mockClient);
+    const result = parseToolResult(await tools.get("get_fim_last_scan")!({ agent_id: "001" })) as Record<string, unknown>;
+    expect(result.last_scan).toEqual({ start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:05:00Z" });
+
+    vi.mocked(mockClient.getFimLastScan!).mockRejectedValue(new WazuhClientError("Not found", 404));
+    const unsupported = await tools.get("get_fim_last_scan")!({ agent_id: "001" });
+    expect(parseToolResult(unsupported)).toEqual({ error: "This endpoint is not supported by this Wazuh version." });
   });
 });
 

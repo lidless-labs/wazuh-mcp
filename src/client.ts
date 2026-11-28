@@ -19,6 +19,12 @@ import type {
   WazuhPort,
   WazuhNetIface,
   WazuhHotfix,
+  WazuhHardware,
+  WazuhNetaddr,
+  WazuhSyscollectorUser,
+  WazuhSyscollectorGroup,
+  WazuhService,
+  WazuhLastScan,
   WazuhRootcheckResult,
   WazuhFimFile,
   WazuhManagerLog,
@@ -421,6 +427,29 @@ export class WazuhClient {
     return this.get(`/syscollector/${this.pathSegment(agentId)}/hotfixes`, params);
   }
 
+  async getAgentHardware(agentId: string): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhHardware>>> {
+    return this.get(`/syscollector/${this.pathSegment(agentId)}/hardware`);
+  }
+
+  async getAgentNetaddr(
+    agentId: string,
+    params: Record<string, string | number> = {}
+  ): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhNetaddr>>> {
+    return this.get(`/syscollector/${this.pathSegment(agentId)}/netaddr`, params);
+  }
+
+  async getAgentUsers(agentId: string, params: Record<string, string | number> = {}): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhSyscollectorUser>>> {
+    return this.get(`/syscollector/${this.pathSegment(agentId)}/users`, params);
+  }
+
+  async getAgentGroups(agentId: string, params: Record<string, string | number> = {}): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhSyscollectorGroup>>> {
+    return this.get(`/syscollector/${this.pathSegment(agentId)}/groups`, params);
+  }
+
+  async getAgentServices(agentId: string, params: Record<string, string | number> = {}): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhService>>> {
+    return this.get(`/syscollector/${this.pathSegment(agentId)}/services`, params);
+  }
+
   // --- Rootcheck methods ---
 
   async getRootcheck(
@@ -430,6 +459,10 @@ export class WazuhClient {
     return this.get(`/rootcheck/${this.pathSegment(agentId)}`, params);
   }
 
+  async getRootcheckLastScan(agentId: string): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhLastScan>>> {
+    return this.get(`/rootcheck/${this.pathSegment(agentId)}/last_scan`);
+  }
+
   // --- Syscheck / FIM methods ---
 
   async getFimFiles(
@@ -437,6 +470,10 @@ export class WazuhClient {
     params: Record<string, string | number> = {}
   ): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhFimFile>>> {
     return this.get(`/syscheck/${this.pathSegment(agentId)}`, params);
+  }
+
+  async getFimLastScan(agentId: string): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhLastScan>>> {
+    return this.get(`/syscheck/${this.pathSegment(agentId)}/last_scan`);
   }
 
   // --- Manager methods ---

@@ -363,12 +363,40 @@ describe("WazuhClient", () => {
           "https://wazuh.example.com:55000/syscollector/001%2F..%2F..%2Fmanager/hotfixes",
         ],
         [
+          () => client.getAgentHardware(agentId),
+          "https://wazuh.example.com:55000/syscollector/001%2F..%2F..%2Fmanager/hardware",
+        ],
+        [
+          () => client.getAgentNetaddr(agentId),
+          "https://wazuh.example.com:55000/syscollector/001%2F..%2F..%2Fmanager/netaddr",
+        ],
+        [
+          () => client.getAgentUsers(agentId),
+          "https://wazuh.example.com:55000/syscollector/001%2F..%2F..%2Fmanager/users",
+        ],
+        [
+          () => client.getAgentGroups(agentId),
+          "https://wazuh.example.com:55000/syscollector/001%2F..%2F..%2Fmanager/groups",
+        ],
+        [
+          () => client.getAgentServices(agentId),
+          "https://wazuh.example.com:55000/syscollector/001%2F..%2F..%2Fmanager/services",
+        ],
+        [
           () => client.getRootcheck(agentId),
           "https://wazuh.example.com:55000/rootcheck/001%2F..%2F..%2Fmanager",
         ],
         [
+          () => client.getRootcheckLastScan(agentId),
+          "https://wazuh.example.com:55000/rootcheck/001%2F..%2F..%2Fmanager/last_scan",
+        ],
+        [
           () => client.getFimFiles(agentId),
           "https://wazuh.example.com:55000/syscheck/001%2F..%2F..%2Fmanager",
+        ],
+        [
+          () => client.getFimLastScan(agentId),
+          "https://wazuh.example.com:55000/syscheck/001%2F..%2F..%2Fmanager/last_scan",
         ],
         [
           () => client.getGroupAgents(groupId),

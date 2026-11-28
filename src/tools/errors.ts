@@ -1,4 +1,5 @@
 import { safeCaughtErrorMessage } from "../safe-error.js";
+import { WazuhClientError } from "../client.js";
 
 export interface ToolErrorResponse {
   [key: string]: unknown;
@@ -25,4 +26,14 @@ export function toolErrorResponse(error: unknown): ToolErrorResponse {
     ],
     isError: true,
   };
+}
+
+export function toolEndpointErrorResponse(error: unknown): ToolErrorResponse {
+  if (error instanceof WazuhClientError && error.statusCode === 404) {
+    return {
+      content: [{ type: "text", text: JSON.stringify({ error: "This endpoint is not supported by this Wazuh version." }) }],
+      isError: true,
+    };
+  }
+  return toolErrorResponse(error);
 }

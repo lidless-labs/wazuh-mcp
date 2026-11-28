@@ -361,6 +361,36 @@ export interface WazuhHotfix {
   hotfix?: string;
 }
 
+export interface WazuhHardware {
+  cpu?: Record<string, unknown>;
+  ram?: Record<string, unknown>;
+  scan?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface WazuhNetaddr {
+  [key: string]: unknown;
+}
+
+export interface WazuhSyscollectorUser {
+  user?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface WazuhSyscollectorGroup {
+  group?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface WazuhService {
+  [key: string]: unknown;
+}
+
+export interface WazuhLastScan {
+  start?: string;
+  end?: string;
+}
+
 // Rootcheck
 // Fields of GET /rootcheck/{agent_id} in Wazuh 4.x (framework/wazuh/core/rootcheck.py).
 export interface WazuhRootcheckResult {

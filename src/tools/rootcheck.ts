@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerReadOnlyTool } from "./annotations.js";
-import { toolErrorResponse } from "./errors.js";
+import { toolEndpointErrorResponse, toolErrorResponse } from "./errors.js";
 import { z } from "zod";
 import type { WazuhClient } from "../client.js";
 import { UNTRUSTED_DATA_NOTE, formatToolResponse, markUntrusted, paginationMetadata } from "./output.js";
@@ -58,4 +58,11 @@ export function registerRootcheckTools(
       }
     }
   );
+
+  registerReadOnlyTool(server, "get_rootcheck_last_scan", "Get the start and end time of the last rootcheck scan for a Wazuh agent.", { agent_id: agentIdSchema }, async ({ agent_id }) => {
+    try {
+      const data = (await client.getRootcheckLastScan(agent_id)).data;
+      return { content: [{ type: "text", text: formatToolResponse({ agent_id, last_scan: data.affected_items[0] ?? null }) }] };
+    } catch (error) { return toolEndpointErrorResponse(error); }
+  });
 }

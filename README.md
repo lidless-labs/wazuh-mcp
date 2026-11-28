@@ -130,7 +130,7 @@ runs the built `dist/mcp-bin.js --http` entry point with `NoNewPrivileges=true`,
 
 ## What it does
 
-wazuhctrl and wazuh-mcp turn a Wazuh SIEM/XDR deployment into typed operator surfaces. Point your MCP client at the server, give it your Wazuh manager and (optionally) Wazuh Indexer credentials, and the model can list active and disconnected agents, retrieve and full-text search security alerts, aggregate counts for one alert field or alert volume per time bucket, pull vulnerability inventory by CVE or severity, inspect detection rules and decoders, review SCA (Security Configuration Assessment) results, walk system inventory (OS, packages, processes, ports, network, hotfixes), read File Integrity Monitoring and rootcheck findings, fetch manager logs and configuration, inspect manager daemon and cluster health, and run a connection diagnostic. The CLI starts with status, agent inventory, and diagnostics for shells, cron, and CI. The MCP adapter exposes 33 tools, 3 resources, and 3 guided prompts. Both the CLI and MCP adapter use read-only Wazuh operations. They use POST for manager JWT authentication and indexer `_search` queries.
+wazuhctrl and wazuh-mcp turn a Wazuh SIEM/XDR deployment into typed operator surfaces. Point your MCP client at the server, give it your Wazuh manager and (optionally) Wazuh Indexer credentials, and the model can list active and disconnected agents, retrieve and full-text search security alerts, aggregate counts for one alert field or alert volume per time bucket, pull vulnerability inventory by CVE or severity, inspect detection rules and decoders, review SCA (Security Configuration Assessment) results, walk system inventory (OS, hardware, packages, processes, ports, network interfaces and addresses, users, groups, services, hotfixes, and scan times), read File Integrity Monitoring and rootcheck findings, fetch manager logs and configuration, inspect manager daemon and cluster health, and run a connection diagnostic. The CLI starts with status, agent inventory, and diagnostics for shells, cron, and CI. The MCP adapter exposes 40 tools, 3 resources, and 3 guided prompts. Both the CLI and MCP adapter use read-only Wazuh operations. They use POST for manager JWT authentication and indexer `_search` queries.
 
 ## Installation
 
@@ -460,7 +460,7 @@ npm test       # Run tests
 
 ## MCP Tools
 
-All 33 tools are read-only, and each one declares the MCP tool annotations `readOnlyHint: true`, `idempotentHint: true`, and `openWorldHint: true`. The tools query only your own Wazuh deployment, but most of what they return originates on monitored endpoints (see [Untrusted SIEM Content](#untrusted-siem-content)), so clients should treat the output as untrusted.
+All 40 tools are read-only, and each one declares the MCP tool annotations `readOnlyHint: true`, `idempotentHint: true`, and `openWorldHint: true`. The tools query only your own Wazuh deployment, but most of what they return originates on monitored endpoints (see [Untrusted SIEM Content](#untrusted-siem-content)), so clients should treat the output as untrusted.
 
 ### Agent Tools
 
@@ -511,6 +511,11 @@ All 33 tools are read-only, and each one declares the MCP tool annotations `read
 | `get_agent_ports` | List open network ports with associated processes |
 | `get_agent_network` | List network interfaces and IP addresses |
 | `get_agent_hotfixes` | List installed Windows hotfixes/patches |
+| `get_agent_hardware` | Get processor, memory, and hardware scan inventory |
+| `get_agent_netaddr` | List collected network addresses with IP and MAC opt-ins; both are hidden by default |
+| `get_agent_users` | List local users collected from an agent |
+| `get_agent_groups` | List local groups collected from an agent |
+| `get_agent_services` | List services collected from an agent |
 
 ### FIM & Rootcheck Tools
 
@@ -518,6 +523,8 @@ All 33 tools are read-only, and each one declares the MCP tool annotations `read
 |------|-------------|
 | `get_fim_files` | Get File Integrity Monitoring results (files, registry keys, hashes) |
 | `get_rootcheck` | Get rootkit detection scan findings |
+| `get_fim_last_scan` | Get the last FIM scan start and end times |
+| `get_rootcheck_last_scan` | Get the last rootcheck scan start and end times |
 
 ### Manager Tools
 
@@ -620,7 +627,7 @@ Transient manager `GET` requests and indexer search/readiness requests retry bri
 
 ## Features
 
-- **33 MCP Tools** - Agents, alerts, vulnerabilities, rules, decoders, SCA, syscollector, FIM, rootcheck, groups, manager, cluster, and diagnostics
+- **40 MCP Tools** - Agents, alerts, vulnerabilities, rules, decoders, SCA, syscollector, FIM, rootcheck, groups, manager, cluster, and diagnostics
 - **3 MCP Resources** - Pre-built views for agents, recent alerts, and rule summaries
 - **3 MCP Prompts** - Alert investigation, agent health checks, and security overviews
 - **Read-only by design** - The only writes are JWT auth and indexer `_search`; no tool changes Wazuh state
@@ -688,7 +695,7 @@ and their compliance framework mappings.
 - **The Wazuh dashboard** is built for humans clicking through Kibana-style views. It is great for a SOC analyst at a screen, but an AI agent cannot drive it, and it does not turn natural-language questions into the right manager and indexer queries. wazuh-mcp gives the model typed tools instead.
 - **The raw Wazuh REST API + indexer `_search`** can be called directly, but then every agent has to learn JWT auth, the manager-versus-indexer split (alerts and vulnerabilities live in the indexer in Wazuh 4.x), pagination shapes, and which fields are sensitive. wazuh-mcp wraps all of that, validates inputs, caps response size, and sanitizes errors so credentials never leak back to the model.
 - **A general "run any HTTP request" tool** would technically reach Wazuh, but it hands the model your credentials, no input validation, no read-only guarantee, and no redaction of IPs, hashes, or full logs. This server is deliberately read-only and minimizes sensitive output by default.
-- **Writing your own Wazuh MCP shim** is reasonable, and the source here is MIT-licensed if you want to fork it. This one already handles auth refresh, the indexer fallback message, untrusted-content delimiting, transient-error retries, and 33 vetted tools.
+- **Writing your own Wazuh MCP shim** is reasonable, and the source here is MIT-licensed if you want to fork it. This one already handles auth refresh, the indexer fallback message, untrusted-content delimiting, transient-error retries, and 40 vetted tools.
 
 ## What wazuh-mcp is not
 
