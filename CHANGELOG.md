@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add the read-only `aggregate_alerts` tool for top alert fields and alert volume histograms over bounded time windows.
 - Add read-only manager daemon and installation info tools, plus cluster status and node synchronization health tools.
 
 ## [3.0.0]

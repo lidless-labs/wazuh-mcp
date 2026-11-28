@@ -26,6 +26,11 @@ interface OpenSearchResponse {
     total: { value: number; relation: string };
     hits: OpenSearchHit[];
   };
+  aggregations?: {
+    results?: {
+      buckets?: Array<{ key: string | number; key_as_string?: string; doc_count: number }>;
+    };
+  };
 }
 
 // Cap total-hit counting and per-query runtime so a broad query cannot make
@@ -51,6 +56,107 @@ interface AlertFilters {
   start_time?: string;
   end_time?: string;
   sortOrder?: "asc" | "desc";
+}
+
+export const ALERT_AGGREGATION_FIELDS = [
+  "rule.id",
+  "rule.level",
+  "rule.groups",
+  "rule.mitre.id",
+  "agent.id",
+  "agent.name",
+] as const;
+
+export type AlertAggregationField = (typeof ALERT_AGGREGATION_FIELDS)[number];
+export type AlertAggregationInterval = "1h" | "6h" | "1d";
+
+interface AlertAggregationFilters extends AlertFilters {
+  start_time: string;
+  end_time: string;
+}
+
+export type AlertAggregationOptions =
+  | {
+      type: "terms";
+      field: AlertAggregationField;
+      bucketCount: number;
+      filters: AlertAggregationFilters;
+    }
+  | {
+      type: "date_histogram";
+      interval: AlertAggregationInterval;
+      bucketCount: number;
+      filters: AlertAggregationFilters;
+    };
+
+export interface AlertAggregationBucket {
+  key: string | number;
+  doc_count: number;
+}
+
+const MAX_AGGREGATION_BUCKETS = 50;
+const MAX_AGGREGATION_WINDOW_MS = 31 * 24 * 60 * 60 * 1000;
+const INTERVAL_MS: Record<AlertAggregationInterval, number> = {
+  "1h": 60 * 60 * 1000,
+  "6h": 6 * 60 * 60 * 1000,
+  "1d": 24 * 60 * 60 * 1000,
+};
+
+function buildAlertFilterClauses(filters?: AlertFilters): unknown[] {
+  const must: unknown[] = [];
+  if (filters?.level !== undefined) {
+    must.push({ range: { "rule.level": { gte: filters.level } } });
+  }
+  if (filters?.agent_id) {
+    must.push({ term: { "agent.id": filters.agent_id } });
+  }
+  if (filters?.rule_id) {
+    must.push({ term: { "rule.id": filters.rule_id } });
+  }
+  if (filters?.search) {
+    must.push({
+      multi_match: {
+        query: filters.search,
+        fields: ["full_log", "rule.description", "agent.name"],
+        type: "best_fields",
+      },
+    });
+  }
+  if (filters?.start_time || filters?.end_time) {
+    const timestampRange: Record<string, string> = {};
+    if (filters.start_time) timestampRange.gte = filters.start_time;
+    if (filters.end_time) timestampRange.lte = filters.end_time;
+    must.push({ range: { timestamp: timestampRange } });
+  }
+  return must;
+}
+
+function validateAggregation(options: AlertAggregationOptions): void {
+  if (!Number.isInteger(options.bucketCount) || options.bucketCount < 1 || options.bucketCount > MAX_AGGREGATION_BUCKETS) {
+    throw new RangeError(`bucketCount must be an integer from 1 to ${MAX_AGGREGATION_BUCKETS}`);
+  }
+  if (options.type === "terms" && !ALERT_AGGREGATION_FIELDS.includes(options.field)) {
+    throw new RangeError("field is not an allowed alert aggregation field");
+  }
+
+  const start = Date.parse(options.filters.start_time);
+  const end = Date.parse(options.filters.end_time);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+    throw new RangeError("start_time and end_time must define a valid increasing time window");
+  }
+  if (end - start > MAX_AGGREGATION_WINDOW_MS) {
+    throw new RangeError("alert aggregation time window must not exceed 31 days");
+  }
+  if (options.type === "date_histogram") {
+    if (!Object.hasOwn(INTERVAL_MS, options.interval)) {
+      throw new RangeError("interval is not an allowed alert aggregation interval");
+    }
+    const intervalMs = INTERVAL_MS[options.interval];
+    const buckets = Math.floor(end / intervalMs) - Math.floor(start / intervalMs) + 1;
+    if (buckets > options.bucketCount) {
+      throw new RangeError(`time window needs ${buckets} histogram buckets; bucket_count must be at least ${buckets} (maximum ${MAX_AGGREGATION_BUCKETS})`);
+    }
+  }
 }
 
 interface VulnerabilityFilters {
@@ -351,35 +457,49 @@ export class WazuhIndexerClient {
     filters?: AlertFilters,
     sourceFields?: readonly string[]
   ): Promise<{ alerts: WazuhAlert[]; total: number; totalIsLowerBound: boolean }> {
-    const must: unknown[] = [];
-
-    if (filters?.level !== undefined) {
-      must.push({ range: { "rule.level": { gte: filters.level } } });
-    }
-    if (filters?.agent_id) {
-      must.push({ term: { "agent.id": filters.agent_id } });
-    }
-    if (filters?.rule_id) {
-      must.push({ term: { "rule.id": filters.rule_id } });
-    }
-    if (filters?.search) {
-      must.push({
-        multi_match: {
-          query: filters.search,
-          fields: ["full_log", "rule.description", "agent.name"],
-          type: "best_fields",
-        },
-      });
-    }
-    if (filters?.start_time || filters?.end_time) {
-      const timestampRange: Record<string, string> = {};
-      if (filters.start_time) timestampRange.gte = filters.start_time;
-      if (filters.end_time) timestampRange.lte = filters.end_time;
-      must.push({ range: { timestamp: timestampRange } });
-    }
-
+    const must = buildAlertFilterClauses(filters);
     const query = must.length > 0 ? { bool: { must } } : { match_all: {} };
     return this.searchAlerts(query, limit, offset, filters?.sortOrder, sourceFields);
+  }
+
+  async aggregateAlerts(options: AlertAggregationOptions): Promise<{ buckets: AlertAggregationBucket[] }> {
+    validateAggregation(options);
+
+    const aggregations = options.type === "terms"
+      ? {
+          results: {
+            terms: {
+              field: options.field,
+              size: options.bucketCount,
+              order: { _count: "desc" },
+            },
+          },
+        }
+      : {
+          results: {
+            date_histogram: {
+              field: "timestamp",
+              fixed_interval: options.interval,
+              min_doc_count: 0,
+              extended_bounds: { min: options.filters.start_time, max: options.filters.end_time },
+            },
+          },
+        };
+    const body = {
+      size: 0,
+      query: { bool: { must: buildAlertFilterClauses(options.filters) } },
+      track_total_hits: TRACK_TOTAL_HITS_CAP,
+      timeout: SEARCH_TIMEOUT,
+      aggs: aggregations,
+    };
+
+    const result = await this.search("/wazuh-alerts-*/_search", body);
+    return {
+      buckets: (result.aggregations?.results?.buckets ?? []).map((bucket) => ({
+        key: bucket.key_as_string ?? bucket.key,
+        doc_count: bucket.doc_count,
+      })),
+    };
   }
 
   async getAlert(id: string, sourceFields?: readonly string[]): Promise<WazuhAlert | null> {
@@ -412,19 +532,7 @@ export class WazuhIndexerClient {
         },
       },
     ];
-
-    if (filters?.level !== undefined) {
-      must.push({ range: { "rule.level": { gte: filters.level } } });
-    }
-    if (filters?.agent_id) {
-      must.push({ term: { "agent.id": filters.agent_id } });
-    }
-    if (filters?.start_time || filters?.end_time) {
-      const timestampRange: Record<string, string> = {};
-      if (filters.start_time) timestampRange.gte = filters.start_time;
-      if (filters.end_time) timestampRange.lte = filters.end_time;
-      must.push({ range: { timestamp: timestampRange } });
-    }
+    must.push(...buildAlertFilterClauses(filters));
 
     return this.searchAlerts({ bool: { must } }, limit, offset, undefined, sourceFields);
   }
