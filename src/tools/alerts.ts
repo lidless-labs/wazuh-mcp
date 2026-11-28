@@ -41,7 +41,19 @@ const alertSortSchema = z
 const aggregationTypeSchema = z.enum(["terms", "date_histogram"]);
 const aggregationFieldSchema = z.enum(ALERT_AGGREGATION_FIELDS);
 const aggregationIntervalSchema = z.enum(["1h", "6h", "1d"]);
-const aggregationBucketCountSchema = z.number().int().min(1).max(50).default(10);
+const aggregationBucketCountSchema = z.number().int().min(1).max(50).optional();
+const AGGREGATION_INTERVAL_MS: Record<AlertAggregationInterval, number> = {
+  "1h": 60 * 60 * 1000,
+  "6h": 6 * 60 * 60 * 1000,
+  "1d": 24 * 60 * 60 * 1000,
+};
+
+function histogramBucketsForWindow(startTime: string, endTime: string, interval: AlertAggregationInterval): number {
+  const start = Date.parse(startTime);
+  const end = Date.parse(endTime);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return 1;
+  return Math.floor(end / AGGREGATION_INTERVAL_MS[interval]) - Math.floor(start / AGGREGATION_INTERVAL_MS[interval]) + 1;
+}
 
 const ALERT_SUMMARY_SOURCE_FIELDS = [
   "timestamp",
@@ -108,14 +120,14 @@ export function registerAlertTools(
       aggregation: aggregationTypeSchema.describe("Use terms for top values, or date_histogram for alert volume over time"),
       group_by: aggregationFieldSchema.optional().describe("Allowlisted field for a terms aggregation; required when aggregation is terms"),
       interval: aggregationIntervalSchema.optional().describe("Histogram interval; required when aggregation is date_histogram"),
-      bucket_count: aggregationBucketCountSchema.describe("Maximum number of returned buckets (1 to 50)"),
+      bucket_count: aggregationBucketCountSchema.describe("Maximum number of returned buckets (1 to 50). Defaults to 10 for terms or the number of histogram buckets needed for the time window, capped at 50."),
       start_time: dateTimeSchema.describe("Required start of the alert time window"),
       end_time: dateTimeSchema.describe("Required end of the alert time window"),
       level: z.number().int().min(0).optional().describe("Minimum rule severity level"),
       agent_id: agentIdSchema.optional().describe("Filter by agent ID"),
       rule_id: ruleIdFilterSchema.optional(),
     },
-    async ({ aggregation, group_by, interval, bucket_count = 10, start_time, end_time, level, agent_id, rule_id }) => {
+    async ({ aggregation, group_by, interval, bucket_count, start_time, end_time, level, agent_id, rule_id }) => {
       if (!indexerClient) {
         return {
           content: [{ type: "text" as const, text: JSON.stringify({ error: NO_INDEXER_MSG }) }],
@@ -131,18 +143,23 @@ export function registerAlertTools(
       }
 
       try {
+        const bucketCount = bucket_count ?? (
+          aggregation === "date_histogram" && interval
+            ? Math.min(50, histogramBucketsForWindow(start_time, end_time, interval))
+            : 10
+        );
         const filters = { level, agent_id, rule_id, start_time, end_time };
         const result = aggregation === "terms"
           ? await indexerClient.aggregateAlerts({
               type: "terms",
               field: group_by as AlertAggregationField,
-              bucketCount: bucket_count,
+              bucketCount,
               filters,
             })
           : await indexerClient.aggregateAlerts({
               type: "date_histogram",
               interval: interval as AlertAggregationInterval,
-              bucketCount: bucket_count,
+              bucketCount,
               filters,
             });
 

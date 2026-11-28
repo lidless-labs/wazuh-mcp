@@ -154,7 +154,7 @@ function validateAggregation(options: AlertAggregationOptions): void {
     const intervalMs = INTERVAL_MS[options.interval];
     const buckets = Math.floor(end / intervalMs) - Math.floor(start / intervalMs) + 1;
     if (buckets > options.bucketCount) {
-      throw new RangeError(`time window exceeds the requested ${options.bucketCount} histogram buckets`);
+      throw new RangeError(`time window needs ${buckets} histogram buckets; bucket_count must be at least ${buckets} (maximum ${MAX_AGGREGATION_BUCKETS})`);
     }
   }
 }
@@ -481,7 +481,6 @@ export class WazuhIndexerClient {
               field: "timestamp",
               fixed_interval: options.interval,
               min_doc_count: 0,
-              hard_bounds: { min: options.filters.start_time, max: options.filters.end_time },
               extended_bounds: { min: options.filters.start_time, max: options.filters.end_time },
             },
           },

@@ -728,6 +728,31 @@ describe("Alert Tools", () => {
 
       expect(data.buckets).toEqual([{ key: fenced(key), doc_count: 4 }]);
     });
+
+    it("defaults histogram buckets to the number needed for the time window, capped at 50", async () => {
+      vi.mocked(mockIndexerClient.aggregateAlerts!).mockResolvedValue({ buckets: [] });
+      const handler = tools.get("aggregate_alerts")!;
+
+      await handler({
+        aggregation: "date_histogram",
+        interval: "1h",
+        start_time: "2026-01-01T00:00:00.000Z",
+        end_time: "2026-01-02T00:00:00.000Z",
+      });
+
+      expect(mockIndexerClient.aggregateAlerts).toHaveBeenCalledWith({
+        type: "date_histogram",
+        interval: "1h",
+        bucketCount: 25,
+        filters: {
+          level: undefined,
+          agent_id: undefined,
+          rule_id: undefined,
+          start_time: "2026-01-01T00:00:00.000Z",
+          end_time: "2026-01-02T00:00:00.000Z",
+        },
+      });
+    });
   });
 });
 

@@ -209,22 +209,28 @@ describe("WazuhIndexerClient", () => {
     });
   });
 
-  it("aggregates alert volume with a bounded date histogram and required time filters", async () => {
+  it("counts documents in the final partial date histogram bucket", async () => {
     requestSpy.mockResolvedValueOnce(mockFetchResponse({
       hits: { total: { value: 0, relation: "eq" }, hits: [] },
-      aggregations: { results: { buckets: [{ key: 1767225600000, key_as_string: "2026-01-01T00:00:00.000Z", doc_count: 3 }] } },
+      aggregations: { results: { buckets: [
+        { key: 1767225600000, key_as_string: "2026-01-01T00:00:00.000Z", doc_count: 3 },
+        { key: 1767312000000, key_as_string: "2026-01-02T00:00:00.000Z", doc_count: 2 },
+      ] } },
     }));
 
     await expect(client.aggregateAlerts({
       type: "date_histogram",
-      interval: "1h",
-      bucketCount: 24,
+      interval: "1d",
+      bucketCount: 2,
       filters: {
         start_time: "2026-01-01T00:00:00.000Z",
-        end_time: "2026-01-01T23:00:00.000Z",
+        end_time: "2026-01-02T01:30:00.000Z",
       },
     })).resolves.toEqual({
-      buckets: [{ key: "2026-01-01T00:00:00.000Z", doc_count: 3 }],
+      buckets: [
+        { key: "2026-01-01T00:00:00.000Z", doc_count: 3 },
+        { key: "2026-01-02T00:00:00.000Z", doc_count: 2 },
+      ],
     });
 
     expect(requestSpy.mock.calls[0][0]).toBe("https://indexer.example.com:9200/wazuh-alerts-*/_search");
@@ -233,7 +239,7 @@ describe("WazuhIndexerClient", () => {
       query: {
         bool: {
           must: [
-            { range: { timestamp: { gte: "2026-01-01T00:00:00.000Z", lte: "2026-01-01T23:00:00.000Z" } } },
+            { range: { timestamp: { gte: "2026-01-01T00:00:00.000Z", lte: "2026-01-02T01:30:00.000Z" } } },
           ],
         },
       },
@@ -243,10 +249,9 @@ describe("WazuhIndexerClient", () => {
         results: {
           date_histogram: {
             field: "timestamp",
-            fixed_interval: "1h",
+            fixed_interval: "1d",
             min_doc_count: 0,
-            hard_bounds: { min: "2026-01-01T00:00:00.000Z", max: "2026-01-01T23:00:00.000Z" },
-            extended_bounds: { min: "2026-01-01T00:00:00.000Z", max: "2026-01-01T23:00:00.000Z" },
+            extended_bounds: { min: "2026-01-01T00:00:00.000Z", max: "2026-01-02T01:30:00.000Z" },
           },
         },
       },
@@ -272,7 +277,7 @@ describe("WazuhIndexerClient", () => {
         start_time: "2026-01-01T00:00:00.000Z",
         end_time: "2026-01-01T03:00:00.000Z",
       },
-    })).rejects.toThrow("time window exceeds the requested 2 histogram buckets");
+    })).rejects.toThrow("time window needs 4 histogram buckets; bucket_count must be at least 4 (maximum 50)");
     expect(requestSpy).not.toHaveBeenCalled();
   });
 
