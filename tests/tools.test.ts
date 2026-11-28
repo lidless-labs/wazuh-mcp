@@ -104,8 +104,7 @@ describe("Agent Tools", () => {
       getAgents: vi.fn(),
       getAgent: vi.fn(),
       getAgentStats: vi.fn(),
-      getAgentsSummaryStatus: vi.fn(),
-      getAgentsSummaryOs: vi.fn(),
+      getAgentsOverview: vi.fn(),
       getOutdatedAgents: vi.fn(),
       getAgentsWithoutGroup: vi.fn(),
     };
@@ -392,44 +391,55 @@ describe("Agent Tools", () => {
 
   describe("get_agents_summary", () => {
     it("combines connection, configuration, and OS counts", async () => {
-      vi.mocked(mockClient.getAgentsSummaryStatus!).mockResolvedValue({
+      vi.mocked(mockClient.getAgentsOverview!).mockResolvedValue({
         data: {
-          connection: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
-          configuration: { synced: 9, not_synced: 2, total: 11 },
+          agent_status: {
+            connection: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
+            configuration: { synced: 9, not_synced: 2, total: 11 },
+          },
+          agent_os: [
+            { os: { name: "Ubuntu", platform: "ubuntu", version: "22.04" }, count: 2 },
+            { os: { name: "Debian", platform: "debian", version: "12" }, count: 1 },
+          ],
+          last_registered_agent: [{ ip: "192.0.2.50", registerIP: "192.0.2.50" }],
         },
-        error: 0,
-      });
-      vi.mocked(mockClient.getAgentsSummaryOs!).mockResolvedValue({
-        data: { affected_items: ["ubuntu", "ubuntu", "debian"], total_affected_items: 3, failed_items: [], total_failed_items: 0 },
         error: 0,
       });
 
       const result = await tools.get("get_agents_summary")!({});
       expect(parseToolResult(result)).toEqual({
-        status: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
-        configuration: { synced: 9, not_synced: 2, total: 11 },
-        os: { ubuntu: 2, debian: 1 },
+        agent_status: {
+          connection: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
+          configuration: { synced: 9, not_synced: 2, total: 11 },
+        },
+        agent_os: [
+          { name: fenced("Ubuntu"), platform: fenced("ubuntu"), version: fenced("22.04"), count: 2 },
+          { name: fenced("Debian"), platform: fenced("debian"), version: fenced("12"), count: 1 },
+        ],
+        output: { untrusted_data_note: UNTRUSTED_DATA_NOTE },
       });
-      expect(mockClient.getAgentsSummaryStatus).toHaveBeenCalledOnce();
-      expect(mockClient.getAgentsSummaryOs).toHaveBeenCalledOnce();
+      expect(mockClient.getAgentsOverview).toHaveBeenCalledOnce();
     });
 
-    it("returns empty status and OS summaries", async () => {
-      vi.mocked(mockClient.getAgentsSummaryStatus!).mockResolvedValue({
-        data: { connection: {}, configuration: {} },
+    it("normalizes empty and missing status and OS summaries", async () => {
+      const overview = vi.mocked(mockClient.getAgentsOverview!);
+      overview.mockResolvedValueOnce({
+        data: { agent_status: { connection: {}, configuration: {} }, agent_os: [] },
         error: 0,
       });
-      vi.mocked(mockClient.getAgentsSummaryOs!).mockResolvedValue({
-        data: { affected_items: [], total_affected_items: 0, failed_items: [], total_failed_items: 0 },
-        error: 0,
-      });
+      overview.mockResolvedValueOnce({ data: {}, error: 0 });
+      const expected = {
+        agent_status: { connection: {}, configuration: {} },
+        agent_os: [],
+        output: { untrusted_data_note: UNTRUSTED_DATA_NOTE },
+      };
 
-      const result = await tools.get("get_agents_summary")!({});
-      expect(parseToolResult(result)).toEqual({ status: {}, configuration: {}, os: {} });
+      expect(parseToolResult(await tools.get("get_agents_summary")!({}))).toEqual(expected);
+      expect(parseToolResult(await tools.get("get_agents_summary")!({}))).toEqual(expected);
     });
 
     it("sanitizes errors", async () => {
-      vi.mocked(mockClient.getAgentsSummaryStatus!).mockRejectedValue(
+      vi.mocked(mockClient.getAgentsOverview!).mockRejectedValue(
         new Error("Authorization: Bearer mocktoken")
       );
 
@@ -450,7 +460,7 @@ describe("Agent Tools", () => {
           affected_items: [
             { id: "001", name: "server-1", ip: "192.0.2.1", status: "active", os: { name: "Ubuntu" }, version: "Wazuh v4.7.0" },
           ],
-          total_affected_items: 4,
+          total_affected_items: 5,
           failed_items: [],
           total_failed_items: 0,
         },
@@ -464,10 +474,10 @@ describe("Agent Tools", () => {
       expect(agents[0].os_name).toBe(fenced("Ubuntu"));
       expect(agents[0].ip).toBeUndefined();
       expect(data).toMatchObject({
-        total: 4,
+        total: 5,
         limit: 2,
         offset: 2,
-        pagination: { total: 4, limit: 2, offset: 2, has_more: false },
+        pagination: { total: 5, limit: 2, offset: 2, has_more: true },
       });
       expect(mockClient[clientMethod]).toHaveBeenCalledWith({ limit: 2, offset: 2 });
     });

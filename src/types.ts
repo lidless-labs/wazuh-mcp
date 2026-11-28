@@ -90,9 +90,20 @@ export interface WazuhAgent {
   status_code?: number;
 }
 
-export interface WazuhAgentSummaryStatus {
-  connection: Record<string, number>;
-  configuration: Record<string, number>;
+export interface WazuhAgentsOverview {
+  agent_status?: {
+    connection?: Record<string, number> | null;
+    configuration?: Record<string, number> | null;
+  } | null;
+  agent_os?: Array<{
+    os?: {
+      name?: string;
+      platform?: string;
+      version?: string;
+    } | null;
+    count: number;
+  }> | null;
+  last_registered_agent?: unknown;
 }
 
 // Agent stats

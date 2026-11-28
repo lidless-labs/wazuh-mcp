@@ -28,7 +28,7 @@ import type {
   WazuhClusterStatus,
   WazuhClusterNode,
   WazuhClusterHealthcheck,
-  WazuhAgentSummaryStatus,
+  WazuhAgentsOverview,
 } from "./types.js";
 
 export class WazuhClientError extends Error {
@@ -325,12 +325,8 @@ export class WazuhClient {
     return this.get(`/agents/${this.pathSegment(agentId)}/stats/agent`);
   }
 
-  async getAgentsSummaryStatus(): Promise<WazuhApiResponse<WazuhAgentSummaryStatus>> {
-    return this.get("/agents/summary/status");
-  }
-
-  async getAgentsSummaryOs(): Promise<WazuhApiResponse<WazuhPaginatedData<string>>> {
-    return this.get("/agents/summary/os");
+  async getAgentsOverview(): Promise<WazuhApiResponse<WazuhAgentsOverview>> {
+    return this.get("/overview/agents");
   }
 
   async getOutdatedAgents(
