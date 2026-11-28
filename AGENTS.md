@@ -1,6 +1,6 @@
 # Repository Guidance
 
-Read-only TypeScript CLI and MCP server for the Wazuh SIEM/XDR platform. The server exposes 33 tools, 3 resources, and 3 prompts over stdio and Streamable HTTP. The npm package is `wazuh-mcp`.
+Read-only TypeScript CLI and MCP server for the Wazuh SIEM/XDR platform. The server exposes 36 tools, 3 resources, and 3 prompts over stdio and Streamable HTTP. The npm package is `wazuh-mcp`.
 
 ## Definition of Done
 ```bash
