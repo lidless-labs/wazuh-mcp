@@ -447,6 +447,10 @@ export interface WazuhManagerLog {
   description?: string;
 }
 
+export type WazuhManagerStats = Record<string, number>;
+
+export type WazuhManagerLogSummary = Record<string, Record<string, number>>;
+
 // Groups
 export interface WazuhGroup {
   name: string;

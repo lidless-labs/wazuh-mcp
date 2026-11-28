@@ -28,6 +28,8 @@ import type {
   WazuhRootcheckResult,
   WazuhFimFile,
   WazuhManagerLog,
+  WazuhManagerStats,
+  WazuhManagerLogSummary,
   WazuhGroup,
   WazuhManagerStatus,
   WazuhManagerInfo,
@@ -514,6 +516,24 @@ export class WazuhClient {
     params: Record<string, string | number> = {}
   ): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhManagerLog>>> {
     return this.get("/manager/logs", params);
+  }
+
+  async getManagerStatsAnalysisd(): Promise<
+    WazuhApiResponse<WazuhPaginatedData<WazuhManagerStats>>
+  > {
+    return this.get("/manager/stats/analysisd");
+  }
+
+  async getManagerStatsRemoted(): Promise<
+    WazuhApiResponse<WazuhPaginatedData<WazuhManagerStats>>
+  > {
+    return this.get("/manager/stats/remoted");
+  }
+
+  async getManagerLogSummary(): Promise<
+    WazuhApiResponse<WazuhPaginatedData<WazuhManagerLogSummary>>
+  > {
+    return this.get("/manager/logs/summary");
   }
 
   async getManagerConfig(
