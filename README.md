@@ -130,7 +130,7 @@ runs the built `dist/mcp-bin.js --http` entry point with `NoNewPrivileges=true`,
 
 ## What it does
 
-wazuhctrl and wazuh-mcp turn a Wazuh SIEM/XDR deployment into typed operator surfaces. Point your MCP client at the server, give it your Wazuh manager and (optionally) Wazuh Indexer credentials, and the model can list active and disconnected agents, retrieve and full-text search security alerts, aggregate counts for one alert field or alert volume per time bucket, pull vulnerability inventory by CVE or severity, inspect detection rules and decoders, review SCA (Security Configuration Assessment) results, walk system inventory (OS, packages, processes, ports, network, hotfixes), read File Integrity Monitoring and rootcheck findings, fetch manager logs and configuration, inspect manager daemon and cluster health, and run a connection diagnostic. The CLI starts with status, agent inventory, and diagnostics for shells, cron, and CI. The MCP adapter exposes 33 tools, 3 resources, and 3 guided prompts. Both the CLI and MCP adapter use read-only Wazuh operations. They use POST for manager JWT authentication and indexer `_search` queries.
+wazuhctrl and wazuh-mcp turn a Wazuh SIEM/XDR deployment into typed operator surfaces. Point your MCP client at the server, give it your Wazuh manager and (optionally) Wazuh Indexer credentials, and the model can list active and disconnected agents, retrieve and full-text search security alerts, aggregate counts for one alert field or alert volume per time bucket, pull vulnerability inventory by CVE or severity, inspect detection rules and decoders, review SCA (Security Configuration Assessment) results, walk system inventory (OS, packages, processes, ports, network, hotfixes), read File Integrity Monitoring and rootcheck findings, fetch manager logs and configuration, inspect manager daemon and cluster health, and run a connection diagnostic. The CLI starts with status, agent inventory, and diagnostics for shells, cron, and CI. The MCP adapter exposes 36 tools, 3 resources, and 3 guided prompts. Both the CLI and MCP adapter use read-only Wazuh operations. They use POST for manager JWT authentication and indexer `_search` queries.
 
 ## Installation
 
@@ -460,7 +460,7 @@ npm test       # Run tests
 
 ## MCP Tools
 
-All 33 tools are read-only, and each one declares the MCP tool annotations `readOnlyHint: true`, `idempotentHint: true`, and `openWorldHint: true`. The tools query only your own Wazuh deployment, but most of what they return originates on monitored endpoints (see [Untrusted SIEM Content](#untrusted-siem-content)), so clients should treat the output as untrusted.
+All 36 tools are read-only, and each one declares the MCP tool annotations `readOnlyHint: true`, `idempotentHint: true`, and `openWorldHint: true`. The tools query only your own Wazuh deployment, but most of what they return originates on monitored endpoints (see [Untrusted SIEM Content](#untrusted-siem-content)), so clients should treat the output as untrusted.
 
 ### Agent Tools
 
@@ -469,6 +469,9 @@ All 33 tools are read-only, and each one declares the MCP tool annotations `read
 | `list_agents` | List all agents with optional status filtering (active, disconnected, never_connected, pending) |
 | `get_agent` | Get detailed info for a specific agent by ID |
 | `get_agent_stats` | Get CPU, memory, and disk statistics for an agent |
+| `get_agents_summary` | Get agent counts by connection status, group configuration status, and operating system using `/agents/summary/status` and `/agents/summary/os` |
+| `list_outdated_agents` | List agents running an outdated Wazuh version |
+| `list_agents_without_group` | List agents that do not belong to a group |
 
 ### Alert Tools
 

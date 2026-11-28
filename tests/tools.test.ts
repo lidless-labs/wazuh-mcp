@@ -104,6 +104,10 @@ describe("Agent Tools", () => {
       getAgents: vi.fn(),
       getAgent: vi.fn(),
       getAgentStats: vi.fn(),
+      getAgentsSummaryStatus: vi.fn(),
+      getAgentsSummaryOs: vi.fn(),
+      getOutdatedAgents: vi.fn(),
+      getAgentsWithoutGroup: vi.fn(),
     };
     tools = captureTools(registerAgentTools, mockClient);
   });
@@ -383,6 +387,125 @@ describe("Agent Tools", () => {
       const result = await handler({ agent_id: "999" });
 
       expect(result.isError).toBe(true);
+    });
+  });
+
+  describe("get_agents_summary", () => {
+    it("combines connection, configuration, and OS counts", async () => {
+      vi.mocked(mockClient.getAgentsSummaryStatus!).mockResolvedValue({
+        data: {
+          connection: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
+          configuration: { synced: 9, not_synced: 2, total: 11 },
+        },
+        error: 0,
+      });
+      vi.mocked(mockClient.getAgentsSummaryOs!).mockResolvedValue({
+        data: { affected_items: ["ubuntu", "ubuntu", "debian"], total_affected_items: 3, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+
+      const result = await tools.get("get_agents_summary")!({});
+      expect(parseToolResult(result)).toEqual({
+        status: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
+        configuration: { synced: 9, not_synced: 2, total: 11 },
+        os: { ubuntu: 2, debian: 1 },
+      });
+      expect(mockClient.getAgentsSummaryStatus).toHaveBeenCalledOnce();
+      expect(mockClient.getAgentsSummaryOs).toHaveBeenCalledOnce();
+    });
+
+    it("returns empty status and OS summaries", async () => {
+      vi.mocked(mockClient.getAgentsSummaryStatus!).mockResolvedValue({
+        data: { connection: {}, configuration: {} },
+        error: 0,
+      });
+      vi.mocked(mockClient.getAgentsSummaryOs!).mockResolvedValue({
+        data: { affected_items: [], total_affected_items: 0, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+
+      const result = await tools.get("get_agents_summary")!({});
+      expect(parseToolResult(result)).toEqual({ status: {}, configuration: {}, os: {} });
+    });
+
+    it("sanitizes errors", async () => {
+      vi.mocked(mockClient.getAgentsSummaryStatus!).mockRejectedValue(
+        new Error("Authorization: Bearer mocktoken")
+      );
+
+      const result = await tools.get("get_agents_summary")!({});
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain("mocktoken");
+      expect(result.content[0].text).toContain("[REDACTED]");
+    });
+  });
+
+  describe.each([
+    ["list_outdated_agents", "getOutdatedAgents"],
+    ["list_agents_without_group", "getAgentsWithoutGroup"],
+  ] as const)("%s", (toolName, clientMethod) => {
+    it("returns paginated agents with hidden IPs by default", async () => {
+      vi.mocked(mockClient[clientMethod]!).mockResolvedValue({
+        data: {
+          affected_items: [
+            { id: "001", name: "server-1", ip: "192.0.2.1", status: "active", os: { name: "Ubuntu" }, version: "Wazuh v4.7.0" },
+          ],
+          total_affected_items: 4,
+          failed_items: [],
+          total_failed_items: 0,
+        },
+        error: 0,
+      });
+
+      const result = await tools.get(toolName)!({ limit: 2, offset: 2 });
+      const data = parseToolResult(result) as Record<string, unknown>;
+      const agents = data.agents as Array<Record<string, unknown>>;
+      expect(agents[0].name).toBe(fenced("server-1"));
+      expect(agents[0].os_name).toBe(fenced("Ubuntu"));
+      expect(agents[0].ip).toBeUndefined();
+      expect(data).toMatchObject({
+        total: 4,
+        limit: 2,
+        offset: 2,
+        pagination: { total: 4, limit: 2, offset: 2, has_more: false },
+      });
+      expect(mockClient[clientMethod]).toHaveBeenCalledWith({ limit: 2, offset: 2 });
+    });
+
+    it("includes IP only when requested and returns empty pages", async () => {
+      vi.mocked(mockClient[clientMethod]!).mockResolvedValue({
+        data: {
+          affected_items: [{ id: "001", name: "server-1", ip: "192.0.2.1", status: "active" }],
+          total_affected_items: 1,
+          failed_items: [],
+          total_failed_items: 0,
+        },
+        error: 0,
+      });
+      const result = await tools.get(toolName)!({ limit: 10, offset: 0, include_ip: true });
+      const data = parseToolResult(result) as Record<string, unknown>;
+      expect((data.agents as Array<Record<string, unknown>>)[0].ip).toBe("192.0.2.1");
+      expect((data.output as Record<string, unknown>).ip_included).toBe(true);
+
+      vi.mocked(mockClient[clientMethod]!).mockResolvedValueOnce({
+        data: { affected_items: [], total_affected_items: 0, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+      const emptyResult = await tools.get(toolName)!({ limit: 10, offset: 0 });
+      expect(parseToolResult(emptyResult)).toMatchObject({
+        agents: [], total: 0, limit: 10, offset: 0,
+        pagination: { total: 0, limit: 10, offset: 0, has_more: false },
+      });
+    });
+
+    it("sanitizes errors", async () => {
+      vi.mocked(mockClient[clientMethod]!).mockRejectedValue(
+        new Error("Authorization: Bearer mocktoken")
+      );
+      const result = await tools.get(toolName)!({ limit: 10, offset: 0 });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain("mocktoken");
+      expect(result.content[0].text).toContain("[REDACTED]");
     });
   });
 });

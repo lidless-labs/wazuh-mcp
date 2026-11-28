@@ -149,6 +149,30 @@ describe("WazuhClient", () => {
       expect(calledUrl).toContain("status=active");
     });
 
+    it("calls the fleet summary and agent-list endpoints with exact paths and queries", async () => {
+      requestSpy.mockResolvedValueOnce(mockFetchResponse({
+        data: { connection: { active: 1 }, configuration: { synced: 1 } }, error: 0,
+      }));
+      requestSpy.mockResolvedValueOnce(mockFetchResponse({
+        data: { affected_items: ["ubuntu"], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
+      }));
+      const page = { data: { affected_items: [], total_affected_items: 0, failed_items: [], total_failed_items: 0 }, error: 0 };
+      requestSpy.mockResolvedValueOnce(mockFetchResponse(page));
+      requestSpy.mockResolvedValueOnce(mockFetchResponse(page));
+
+      await client.getAgentsSummaryStatus();
+      await client.getAgentsSummaryOs();
+      await client.getOutdatedAgents({ limit: 7, offset: 14 });
+      await client.getAgentsWithoutGroup({ limit: 7, offset: 14 });
+
+      expect(requestSpy.mock.calls.slice(1).map(([url, options]) => [url, options?.method])).toEqual([
+        ["https://wazuh.example.com:55000/agents/summary/status", "GET"],
+        ["https://wazuh.example.com:55000/agents/summary/os", "GET"],
+        ["https://wazuh.example.com:55000/agents/outdated?limit=7&offset=14", "GET"],
+        ["https://wazuh.example.com:55000/agents/no_group?limit=7&offset=14", "GET"],
+      ]);
+    });
+
     it("should include Bearer token in requests", async () => {
       requestSpy.mockResolvedValueOnce(
         mockFetchResponse({

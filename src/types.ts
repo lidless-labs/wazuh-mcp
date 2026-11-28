@@ -90,6 +90,11 @@ export interface WazuhAgent {
   status_code?: number;
 }
 
+export interface WazuhAgentSummaryStatus {
+  connection: Record<string, number>;
+  configuration: Record<string, number>;
+}
+
 // Agent stats
 export interface WazuhAgentStats {
   cpu?: {
