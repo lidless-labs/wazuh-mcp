@@ -31,7 +31,12 @@ export function toolErrorResponse(error: unknown): ToolErrorResponse {
 export function toolEndpointErrorResponse(error: unknown): ToolErrorResponse {
   if (error instanceof WazuhClientError && error.statusCode === 404) {
     return {
-      content: [{ type: "text", text: JSON.stringify({ error: "This endpoint is not supported by this Wazuh version." }) }],
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ error: "This endpoint is not supported by this Wazuh version." }),
+        },
+      ],
       isError: true,
     };
   }

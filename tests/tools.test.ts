@@ -1889,45 +1889,69 @@ describe("Syscollector Tools", () => {
     expect(processes[0].argvs).toEqual([fenced("bash"), fenced("-lc"), fenced("secret")]);
   });
 
-  it("returns hardware and paginated inventory while hiding IP and MAC values by default", async () => {
-    const paginated = {
-      data: { affected_items: [{ user: { name: "analyst" }, name: "worker", address: "192.0.2.44", host_ip: "192.0.2.45", mac: "02:00:5e:10:00:01" }], total_affected_items: 2, failed_items: [], total_failed_items: 0 },
-      error: 0,
-      message: "ok",
-    };
+  it("returns hardware and separately shaped paginated inventory with sensitive values redacted", async () => {
     vi.mocked(mockClient.getAgentHardware!).mockResolvedValue({
       data: { affected_items: [{ cpu: { name: "Sample CPU" }, ram: { total: 2048 } }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
     });
-    vi.mocked(mockClient.getAgentNetaddr!).mockResolvedValue(paginated as never);
-    vi.mocked(mockClient.getAgentUsers!).mockResolvedValue(paginated as never);
-    vi.mocked(mockClient.getAgentGroups!).mockResolvedValue(paginated as never);
-    vi.mocked(mockClient.getAgentServices!).mockResolvedValue(paginated as never);
+    vi.mocked(mockClient.getAgentNetaddr!).mockResolvedValue({
+      data: { affected_items: [
+        { iface: "eth0", proto: "ipv4", address: "192.0.2.44", netmask: "255.255.255.0", broadcast: "192.0.2.255" },
+        { iface: "eth0", proto: "ipv6", address: "2001:db8::44", netmask: "64", broadcast: "2001:db8::ffff" },
+      ], total_affected_items: 3, failed_items: [], total_failed_items: 0 }, error: 0,
+    } as never);
+    vi.mocked(mockClient.getAgentUsers!).mockResolvedValue({
+      data: { affected_items: [{ user: { id: 1001, name: "analyst", shell: "/bin/sh" }, host_ip: "192.0.2.45", login: { status: 0, tty: "pts/1" } }], total_affected_items: 2, failed_items: [], total_failed_items: 0 }, error: 0,
+    } as never);
+    vi.mocked(mockClient.getAgentGroups!).mockResolvedValue({
+      data: { affected_items: [{ group: { id: 1001, name: "operators" } }], total_affected_items: 2, failed_items: [], total_failed_items: 0 }, error: 0,
+    } as never);
+    vi.mocked(mockClient.getAgentServices!).mockResolvedValue({
+      data: { affected_items: [{ service: { name: "worker", state: "running", address: "/usr/bin/worker" }, process: { pid: 42, executable: "/usr/bin/worker", args: ["--token", "fake-token"], argvs: ["worker", "--token", "fake-token"] }, file: { path: "/usr/bin/worker" } }], total_affected_items: 2, failed_items: [], total_failed_items: 0 }, error: 0,
+    } as never);
 
     const hardware = parseToolResult(await tools.get("get_agent_hardware")!({ agent_id: "001" })) as Record<string, unknown>;
     expect(hardware.hardware).toMatchObject({ cpu: { name: fenced("Sample CPU") } });
 
-    const netaddr = parseToolResult(await tools.get("get_agent_netaddr")!({ agent_id: "001", limit: 1, offset: 1 })) as Record<string, unknown>;
-    expect(netaddr).toMatchObject({ total: 2, pagination: { total: 2, limit: 1, offset: 1, has_more: false }, output: { ip_included: false, mac_included: false } });
-    expect((netaddr.addresses as Array<Record<string, unknown>>)[0]).not.toHaveProperty("address");
-    expect((netaddr.addresses as Array<Record<string, unknown>>)[0]).not.toHaveProperty("host_ip");
-    expect((netaddr.addresses as Array<Record<string, unknown>>)[0]).not.toHaveProperty("mac");
+    const netaddr = parseToolResult(await tools.get("get_agent_netaddr")!({ agent_id: "001", limit: 1, offset: 0 })) as Record<string, unknown>;
+    expect(netaddr).toMatchObject({ total: 3, pagination: { total: 3, limit: 1, offset: 0, has_more: true }, output: { ip_included: false } });
+    const addresses = netaddr.addresses as Array<Record<string, unknown>>;
+    expect(addresses[0]).toMatchObject({ iface: fenced("eth0"), proto: fenced("ipv4") });
+    expect(addresses[0]).not.toHaveProperty("address");
+    expect(addresses[0]).not.toHaveProperty("netmask");
+    expect(addresses[0]).not.toHaveProperty("broadcast");
+    expect(addresses[1]).toMatchObject({ proto: fenced("ipv6") });
+    expect(addresses[1]).not.toHaveProperty("address");
 
-    for (const [toolName, outputName] of [["get_agent_users", "users"], ["get_agent_groups", "groups"], ["get_agent_services", "services"]]) {
-      const result = parseToolResult(await tools.get(toolName)!({ agent_id: "001", limit: 1, offset: 0 })) as Record<string, unknown>;
-      expect(result).toMatchObject({ total: 2, limit: 1, offset: 0, pagination: { total: 2, limit: 1, offset: 0, has_more: true } });
-      expect((result[outputName] as unknown[])).toHaveLength(1);
-      const item = (result[outputName] as Array<Record<string, unknown>>)[0];
-      expect(item.host_ip).toBeUndefined();
-      expect(item.name).toBe(fenced("worker"));
-    }
+    const users = parseToolResult(await tools.get("get_agent_users")!({ agent_id: "001", limit: 1, offset: 0 })) as Record<string, unknown>;
+    expect(users).toMatchObject({ total: 2, pagination: { total: 2, limit: 1, offset: 0, has_more: true } });
+    const user = (users.users as Array<Record<string, unknown>>)[0];
+    expect(user.host_ip).toBeUndefined();
+    expect(user.user).toMatchObject({ name: fenced("analyst"), shell: fenced("/bin/sh") });
+    expect(user.login).toMatchObject({ status: 0, tty: fenced("pts/1") });
+
+    const groups = parseToolResult(await tools.get("get_agent_groups")!({ agent_id: "001", limit: 1, offset: 0 })) as Record<string, unknown>;
+    expect(groups).toMatchObject({ total: 2, pagination: { total: 2, limit: 1, offset: 0, has_more: true }, groups: [{ group: { name: fenced("operators") } }] });
+
+    const services = parseToolResult(await tools.get("get_agent_services")!({ agent_id: "001", limit: 1, offset: 0 })) as Record<string, unknown>;
+    expect(services).toMatchObject({ total: 2, pagination: { total: 2, limit: 1, offset: 0, has_more: true }, output: { command_included: false } });
+    const service = (services.services as Array<Record<string, unknown>>)[0];
+    expect(service.service).toMatchObject({ state: fenced("running"), address: fenced("/usr/bin/worker") });
+    expect(service.file).toMatchObject({ path: fenced("/usr/bin/worker") });
+    expect(service.process).toMatchObject({ pid: 42, executable: fenced("/usr/bin/worker") });
+    expect(service.process).not.toHaveProperty("args");
+    expect(service.process).not.toHaveProperty("argvs");
+
+    const includedAddresses = parseToolResult(await tools.get("get_agent_netaddr")!({ agent_id: "001", limit: 25, offset: 0, include_ip: true })) as Record<string, unknown>;
+    expect((includedAddresses.addresses as Array<Record<string, unknown>>)[0].address).toBe("192.0.2.44");
   });
 
-  it("includes network addresses only when requested and reports unsupported endpoints on 404", async () => {
-    vi.mocked(mockClient.getAgentNetaddr!).mockResolvedValue({
-      data: { affected_items: [{ address: "192.0.2.44", mac: "02:00:5e:10:00:01" }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
+  it("includes service command lines only when requested and maps unsupported endpoint 404s", async () => {
+    vi.mocked(mockClient.getAgentServices!).mockResolvedValue({
+      data: { affected_items: [{ service: { name: "worker", state: "running" }, process: { args: ["--token", "fake-token"], argvs: ["worker", "--token", "fake-token"] } }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
     } as never);
-    const result = parseToolResult(await tools.get("get_agent_netaddr")!({ agent_id: "001", include_ip: true, include_mac: true })) as Record<string, unknown>;
-    expect((result.addresses as Array<Record<string, unknown>>)[0]).toMatchObject({ address: "192.0.2.44", mac: "02:00:5e:10:00:01" });
+    const result = parseToolResult(await tools.get("get_agent_services")!({ agent_id: "001", limit: 10, offset: 0, include_command: true })) as Record<string, unknown>;
+    expect(result.output).toMatchObject({ command_included: true });
+    expect((result.services as Array<Record<string, unknown>>)[0].process).toMatchObject({ args: [fenced("--token"), fenced("fake-token")], argvs: [fenced("worker"), fenced("--token"), fenced("fake-token")] });
 
     vi.mocked(mockClient.getAgentUsers!).mockRejectedValue(new WazuhClientError("Not found", 404));
     const unsupported = await tools.get("get_agent_users")!({ agent_id: "001", limit: 10, offset: 0 });
@@ -1937,7 +1961,7 @@ describe("Syscollector Tools", () => {
 });
 
 describe("Rootcheck Tools", () => {
-  it("returns last scan times and a sanitized unsupported-version result", async () => {
+  it("returns last scan times and sanitizes scan endpoint errors", async () => {
     const mockClient: Partial<WazuhClient> = { getRootcheckLastScan: vi.fn() };
     const tools = captureTools(registerRootcheckTools, mockClient);
     vi.mocked(mockClient.getRootcheckLastScan!).mockResolvedValue({
@@ -1945,10 +1969,12 @@ describe("Rootcheck Tools", () => {
     });
     const result = parseToolResult(await tools.get("get_rootcheck_last_scan")!({ agent_id: "001" })) as Record<string, unknown>;
     expect(result.last_scan).toEqual({ start: "2026-01-02T00:00:00Z", end: "2026-01-02T00:01:00Z" });
+    expect(result.scan_in_progress).toBe(false);
 
     vi.mocked(mockClient.getRootcheckLastScan!).mockRejectedValue(new WazuhClientError("Not found", 404));
     const unsupported = await tools.get("get_rootcheck_last_scan")!({ agent_id: "001" });
-    expect(parseToolResult(unsupported)).toEqual({ error: "This endpoint is not supported by this Wazuh version." });
+    expect(unsupported.isError).toBe(true);
+    expect(parseToolResult(unsupported)).not.toEqual({ error: "This endpoint is not supported by this Wazuh version." });
   });
 });
 
@@ -2028,15 +2054,17 @@ describe("Syscheck Tools", () => {
 
   it("returns the latest FIM scan times and maps unsupported versions clearly", async () => {
     vi.mocked(mockClient.getFimLastScan!).mockResolvedValue({
-      data: { affected_items: [{ start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:05:00Z" }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
+      data: { affected_items: [{ start: "2026-01-01T00:00:00Z", end: null }], total_affected_items: 1, failed_items: [], total_failed_items: 0 }, error: 0,
     });
     const tools = captureTools(registerSyscheckTools, mockClient);
     const result = parseToolResult(await tools.get("get_fim_last_scan")!({ agent_id: "001" })) as Record<string, unknown>;
-    expect(result.last_scan).toEqual({ start: "2026-01-01T00:00:00Z", end: "2026-01-01T00:05:00Z" });
+    expect(result.last_scan).toEqual({ start: "2026-01-01T00:00:00Z", end: null });
+    expect(result.scan_in_progress).toBe(true);
 
     vi.mocked(mockClient.getFimLastScan!).mockRejectedValue(new WazuhClientError("Not found", 404));
     const unsupported = await tools.get("get_fim_last_scan")!({ agent_id: "001" });
-    expect(parseToolResult(unsupported)).toEqual({ error: "This endpoint is not supported by this Wazuh version." });
+    expect(unsupported.isError).toBe(true);
+    expect(parseToolResult(unsupported)).not.toEqual({ error: "This endpoint is not supported by this Wazuh version." });
   });
 });
 

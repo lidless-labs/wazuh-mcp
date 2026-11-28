@@ -403,8 +403,8 @@ export interface WazuhService {
 }
 
 export interface WazuhLastScan {
-  start?: string;
-  end?: string;
+  start?: string | null;
+  end?: string | null;
 }
 
 // Rootcheck
