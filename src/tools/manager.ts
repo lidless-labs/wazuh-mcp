@@ -20,7 +20,7 @@ export function registerManagerTools(
   registerReadOnlyTool(
     server,
     "get_manager_stats_analysisd",
-    "Get Wazuh analysisd event processing counters, including decoded, received, processed, dropped, and written events.",
+    "Get Wazuh analysisd event processing counters, including decoded, received, processed, dropped, and written events. This endpoint is deprecated in Wazuh 4.14, with removal planned for Wazuh 5.0.",
     {},
     async () => {
       try {
@@ -42,7 +42,7 @@ export function registerManagerTools(
   registerReadOnlyTool(
     server,
     "get_manager_stats_remoted",
-    "Get Wazuh remoted queue, TCP session, and control and event message counters.",
+    "Get Wazuh remoted queue, TCP session, and control and event message counters. This endpoint is deprecated in Wazuh 4.14, with removal planned for Wazuh 5.0.",
     {},
     async () => {
       try {

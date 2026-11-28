@@ -104,6 +104,9 @@ describe("Agent Tools", () => {
       getAgents: vi.fn(),
       getAgent: vi.fn(),
       getAgentStats: vi.fn(),
+      getAgentsOverview: vi.fn(),
+      getOutdatedAgents: vi.fn(),
+      getAgentsWithoutGroup: vi.fn(),
     };
     tools = captureTools(registerAgentTools, mockClient);
   });
@@ -383,6 +386,136 @@ describe("Agent Tools", () => {
       const result = await handler({ agent_id: "999" });
 
       expect(result.isError).toBe(true);
+    });
+  });
+
+  describe("get_agents_summary", () => {
+    it("combines connection, configuration, and OS counts", async () => {
+      vi.mocked(mockClient.getAgentsOverview!).mockResolvedValue({
+        data: {
+          agent_status: {
+            connection: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
+            configuration: { synced: 9, not_synced: 2, total: 11 },
+          },
+          agent_os: [
+            { os: { name: "Ubuntu", platform: "ubuntu", version: "22.04" }, count: 2 },
+            { os: { name: "Debian", platform: "debian", version: "12" }, count: 1 },
+          ],
+          last_registered_agent: [{ ip: "192.0.2.50", registerIP: "192.0.2.50" }],
+        },
+        error: 0,
+      });
+
+      const result = await tools.get("get_agents_summary")!({});
+      expect(parseToolResult(result)).toEqual({
+        agent_status: {
+          connection: { active: 8, disconnected: 2, never_connected: 1, pending: 0, total: 11 },
+          configuration: { synced: 9, not_synced: 2, total: 11 },
+        },
+        agent_os: [
+          { name: fenced("Ubuntu"), platform: fenced("ubuntu"), version: fenced("22.04"), count: 2 },
+          { name: fenced("Debian"), platform: fenced("debian"), version: fenced("12"), count: 1 },
+        ],
+        output: { untrusted_data_note: UNTRUSTED_DATA_NOTE },
+      });
+      expect(mockClient.getAgentsOverview).toHaveBeenCalledOnce();
+    });
+
+    it("normalizes empty and missing status and OS summaries", async () => {
+      const overview = vi.mocked(mockClient.getAgentsOverview!);
+      overview.mockResolvedValueOnce({
+        data: { agent_status: { connection: {}, configuration: {} }, agent_os: [] },
+        error: 0,
+      });
+      overview.mockResolvedValueOnce({ data: {}, error: 0 });
+      const expected = {
+        agent_status: { connection: {}, configuration: {} },
+        agent_os: [],
+        output: { untrusted_data_note: UNTRUSTED_DATA_NOTE },
+      };
+
+      expect(parseToolResult(await tools.get("get_agents_summary")!({}))).toEqual(expected);
+      expect(parseToolResult(await tools.get("get_agents_summary")!({}))).toEqual(expected);
+    });
+
+    it("sanitizes errors", async () => {
+      vi.mocked(mockClient.getAgentsOverview!).mockRejectedValue(
+        new Error("Authorization: Bearer mocktoken")
+      );
+
+      const result = await tools.get("get_agents_summary")!({});
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain("mocktoken");
+      expect(result.content[0].text).toContain("[REDACTED]");
+    });
+  });
+
+  describe.each([
+    ["list_outdated_agents", "getOutdatedAgents"],
+    ["list_agents_without_group", "getAgentsWithoutGroup"],
+  ] as const)("%s", (toolName, clientMethod) => {
+    it("returns paginated agents with hidden IPs by default", async () => {
+      vi.mocked(mockClient[clientMethod]!).mockResolvedValue({
+        data: {
+          affected_items: [
+            { id: "001", name: "server-1", ip: "192.0.2.1", status: "active", os: { name: "Ubuntu" }, version: "Wazuh v4.7.0" },
+          ],
+          total_affected_items: 5,
+          failed_items: [],
+          total_failed_items: 0,
+        },
+        error: 0,
+      });
+
+      const result = await tools.get(toolName)!({ limit: 2, offset: 2 });
+      const data = parseToolResult(result) as Record<string, unknown>;
+      const agents = data.agents as Array<Record<string, unknown>>;
+      expect(agents[0].name).toBe(fenced("server-1"));
+      expect(agents[0].os_name).toBe(fenced("Ubuntu"));
+      expect(agents[0].ip).toBeUndefined();
+      expect(data).toMatchObject({
+        total: 5,
+        limit: 2,
+        offset: 2,
+        pagination: { total: 5, limit: 2, offset: 2, has_more: true },
+      });
+      expect(mockClient[clientMethod]).toHaveBeenCalledWith({ limit: 2, offset: 2 });
+    });
+
+    it("includes IP only when requested and returns empty pages", async () => {
+      vi.mocked(mockClient[clientMethod]!).mockResolvedValue({
+        data: {
+          affected_items: [{ id: "001", name: "server-1", ip: "192.0.2.1", status: "active" }],
+          total_affected_items: 1,
+          failed_items: [],
+          total_failed_items: 0,
+        },
+        error: 0,
+      });
+      const result = await tools.get(toolName)!({ limit: 10, offset: 0, include_ip: true });
+      const data = parseToolResult(result) as Record<string, unknown>;
+      expect((data.agents as Array<Record<string, unknown>>)[0].ip).toBe("192.0.2.1");
+      expect((data.output as Record<string, unknown>).ip_included).toBe(true);
+
+      vi.mocked(mockClient[clientMethod]!).mockResolvedValueOnce({
+        data: { affected_items: [], total_affected_items: 0, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+      const emptyResult = await tools.get(toolName)!({ limit: 10, offset: 0 });
+      expect(parseToolResult(emptyResult)).toMatchObject({
+        agents: [], total: 0, limit: 10, offset: 0,
+        pagination: { total: 0, limit: 10, offset: 0, has_more: false },
+      });
+    });
+
+    it("sanitizes errors", async () => {
+      vi.mocked(mockClient[clientMethod]!).mockRejectedValue(
+        new Error("Authorization: Bearer mocktoken")
+      );
+      const result = await tools.get(toolName)!({ limit: 10, offset: 0 });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain("mocktoken");
+      expect(result.content[0].text).toContain("[REDACTED]");
     });
   });
 });
@@ -1376,11 +1509,28 @@ describe("Manager Tools", () => {
     });
   });
 
+  it("returns empty analysisd statistics when the response has no item or an empty item", async () => {
+    for (const affected_items of [[], [{}]]) {
+      vi.mocked(mockClient.getManagerStatsAnalysisd!).mockResolvedValue({
+        data: { affected_items, total_affected_items: affected_items.length, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+
+      const result = await tools.get("get_manager_stats_analysisd")!({});
+      expect(parseToolResult(result)).toEqual({ stats: {} });
+    }
+  });
+
   it("sanitizes analysisd statistics errors", async () => {
-    vi.mocked(mockClient.getManagerStatsAnalysisd!).mockRejectedValue(new Error("analysisd unavailable"));
+    vi.mocked(mockClient.getManagerStatsAnalysisd!).mockRejectedValue(
+      new Error(
+        "Unexpected response: Authorization: Bearer eyJhbGciOi.eyJzdWIi.c2lnbmF0dXJl" // content-guard: allow secret/bearer-token
+      )
+    );
     const result = await tools.get("get_manager_stats_analysisd")!({});
     expect(result.isError).toBe(true);
-    expect(parseToolResult(result)).toEqual({ error: "analysisd unavailable" });
+    expect(result.content[0].text).not.toContain("eyJhbGciOi");
+    expect(result.content[0].text).toContain("[REDACTED]");
   });
 
   it("returns remoted statistics", async () => {
@@ -1397,6 +1547,18 @@ describe("Manager Tools", () => {
     expect(parseToolResult(result)).toEqual({
       stats: { queue_size: 10, tcp_sessions: 4, evt_count: 9089, ctrl_msg_count: 2099 },
     });
+  });
+
+  it("returns empty remoted statistics when the response has no item or an empty item", async () => {
+    for (const affected_items of [[], [{}]]) {
+      vi.mocked(mockClient.getManagerStatsRemoted!).mockResolvedValue({
+        data: { affected_items, total_affected_items: affected_items.length, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+
+      const result = await tools.get("get_manager_stats_remoted")!({});
+      expect(parseToolResult(result)).toEqual({ stats: {} });
+    }
   });
 
   it("sanitizes remoted statistics errors", async () => {
@@ -1420,6 +1582,16 @@ describe("Manager Tools", () => {
     expect(parseToolResult(result)).toEqual({
       summary: [{ "wazuh-remoted": { all: 9, info: 3, warning: 2, error: 4 } }],
     });
+  });
+
+  it("returns an empty manager log summary", async () => {
+    vi.mocked(mockClient.getManagerLogSummary!).mockResolvedValue({
+      data: { affected_items: [], total_affected_items: 0, failed_items: [], total_failed_items: 0 },
+      error: 0,
+    });
+
+    const result = await tools.get("get_manager_log_summary")!({});
+    expect(parseToolResult(result)).toEqual({ summary: [] });
   });
 
   it("sanitizes manager log summary errors", async () => {
