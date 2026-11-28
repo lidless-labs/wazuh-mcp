@@ -167,6 +167,115 @@ describe("WazuhIndexerClient", () => {
     });
   });
 
+  it("aggregates alert terms with a bounded bucket count and required time filters", async () => {
+    requestSpy.mockResolvedValueOnce(mockFetchResponse({
+      hits: { total: { value: 0, relation: "eq" }, hits: [] },
+      aggregations: { results: { buckets: [{ key: "server-1", doc_count: 7 }] } },
+    }));
+
+    await client.aggregateAlerts({
+      type: "terms",
+      field: "agent.name",
+      bucketCount: 5,
+      filters: {
+        level: 7,
+        agent_id: "001",
+        rule_id: "5710",
+        start_time: "2026-01-01T00:00:00.000Z",
+        end_time: "2026-01-02T00:00:00.000Z",
+      },
+    });
+
+    expect(requestSpy.mock.calls[0][0]).toBe("https://indexer.example.com:9200/wazuh-alerts-*/_search");
+    expect(JSON.parse(requestSpy.mock.calls[0][1]!.body!)).toEqual({
+      size: 0,
+      query: {
+        bool: {
+          must: [
+            { range: { "rule.level": { gte: 7 } } },
+            { term: { "agent.id": "001" } },
+            { term: { "rule.id": "5710" } },
+            { range: { timestamp: { gte: "2026-01-01T00:00:00.000Z", lte: "2026-01-02T00:00:00.000Z" } } },
+          ],
+        },
+      },
+      track_total_hits: 10_000,
+      timeout: "30s",
+      aggs: {
+        results: {
+          terms: { field: "agent.name", size: 5, order: { _count: "desc" } },
+        },
+      },
+    });
+  });
+
+  it("aggregates alert volume with a bounded date histogram and required time filters", async () => {
+    requestSpy.mockResolvedValueOnce(mockFetchResponse({
+      hits: { total: { value: 0, relation: "eq" }, hits: [] },
+      aggregations: { results: { buckets: [{ key: 1767225600000, key_as_string: "2026-01-01T00:00:00.000Z", doc_count: 3 }] } },
+    }));
+
+    await expect(client.aggregateAlerts({
+      type: "date_histogram",
+      interval: "1h",
+      bucketCount: 24,
+      filters: {
+        start_time: "2026-01-01T00:00:00.000Z",
+        end_time: "2026-01-01T23:00:00.000Z",
+      },
+    })).resolves.toEqual({
+      buckets: [{ key: "2026-01-01T00:00:00.000Z", doc_count: 3 }],
+    });
+
+    expect(requestSpy.mock.calls[0][0]).toBe("https://indexer.example.com:9200/wazuh-alerts-*/_search");
+    expect(JSON.parse(requestSpy.mock.calls[0][1]!.body!)).toEqual({
+      size: 0,
+      query: {
+        bool: {
+          must: [
+            { range: { timestamp: { gte: "2026-01-01T00:00:00.000Z", lte: "2026-01-01T23:00:00.000Z" } } },
+          ],
+        },
+      },
+      track_total_hits: 10_000,
+      timeout: "30s",
+      aggs: {
+        results: {
+          date_histogram: {
+            field: "timestamp",
+            fixed_interval: "1h",
+            min_doc_count: 0,
+            hard_bounds: { min: "2026-01-01T00:00:00.000Z", max: "2026-01-01T23:00:00.000Z" },
+            extended_bounds: { min: "2026-01-01T00:00:00.000Z", max: "2026-01-01T23:00:00.000Z" },
+          },
+        },
+      },
+    });
+  });
+
+  it("rejects aggregation requests that exceed the bucket bounds", async () => {
+    await expect(client.aggregateAlerts({
+      type: "terms",
+      field: "agent.name",
+      bucketCount: 51,
+      filters: {
+        start_time: "2026-01-01T00:00:00.000Z",
+        end_time: "2026-01-02T00:00:00.000Z",
+      },
+    })).rejects.toThrow("bucketCount must be an integer from 1 to 50");
+
+    await expect(client.aggregateAlerts({
+      type: "date_histogram",
+      interval: "1h",
+      bucketCount: 2,
+      filters: {
+        start_time: "2026-01-01T00:00:00.000Z",
+        end_time: "2026-01-01T03:00:00.000Z",
+      },
+    })).rejects.toThrow("time window exceeds the requested 2 histogram buckets");
+    expect(requestSpy).not.toHaveBeenCalled();
+  });
+
   it("should query vulnerability inventory with filters", async () => {
     requestSpy.mockResolvedValueOnce(
       mockFetchResponse({

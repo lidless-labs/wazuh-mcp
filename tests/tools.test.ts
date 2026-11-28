@@ -398,6 +398,7 @@ describe("Alert Tools", () => {
       getRecentAlerts: vi.fn(),
       getAlert: vi.fn(),
       fullTextSearch: vi.fn(),
+      aggregateAlerts: vi.fn(),
     };
     tools = captureTools(registerAlertTools, mockClient, mockIndexerClient);
   });
@@ -683,6 +684,49 @@ describe("Alert Tools", () => {
 
       expect(data.query).toBe("ssh failed");
       expect((data.output as Record<string, unknown>).full_log_included).toBe(false);
+    });
+  });
+
+  describe("aggregate_alerts", () => {
+    const timeWindow = {
+      start_time: "2026-01-01T00:00:00.000Z",
+      end_time: "2026-01-02T00:00:00.000Z",
+    };
+
+    it("returns the indexer configuration message when the indexer is not configured", async () => {
+      const noIndexer = captureTools(registerAlertTools, mockClient).get("aggregate_alerts")!;
+      const result = await noIndexer({ aggregation: "terms", group_by: "agent.name", ...timeWindow });
+      expect(result.isError).toBe(true);
+      expect(parseToolResult(result)).toEqual({
+        error: "Alerts require WAZUH_INDEXER_URL configuration. Wazuh 4.x stores alerts in the Wazuh Indexer (OpenSearch), not the REST API.",
+      });
+    });
+
+    it("rejects a group-by field outside the allowlist in its schema", () => {
+      let inputSchema: Record<string, unknown> | undefined;
+      const server = {
+        registerTool: (name: string, config: { inputSchema: Record<string, unknown> }) => {
+          if (name === "aggregate_alerts") inputSchema = config.inputSchema;
+        },
+      } as unknown as McpServer;
+      registerAlertTools(server, mockClient as WazuhClient, mockIndexerClient as WazuhIndexerClient);
+      const groupBySchema = inputSchema!.group_by as { safeParse: (value: unknown) => { success: boolean } };
+      expect(groupBySchema.safeParse("attacker.controlled").success).toBe(false);
+    });
+
+    it.each([
+      ["agent.name", "server-1"],
+      ["rule.id", "5710"],
+    ])("marks %s bucket keys as untrusted", async (group_by, key) => {
+      vi.mocked(mockIndexerClient.aggregateAlerts!).mockResolvedValue({
+        buckets: [{ key, doc_count: 4 }],
+      });
+
+      const handler = tools.get("aggregate_alerts")!;
+      const result = await handler({ aggregation: "terms", group_by, ...timeWindow });
+      const data = parseToolResult(result) as { buckets: Array<{ key: string; doc_count: number }> };
+
+      expect(data.buckets).toEqual([{ key: fenced(key), doc_count: 4 }]);
     });
   });
 });
