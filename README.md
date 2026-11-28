@@ -614,7 +614,9 @@ Several tools return minimized output by default to avoid exposing raw logs, IPs
 | `list_vulnerabilities`, `search_vulnerabilities` | Vulnerability descriptions | `include_description: true` |
 | `get_agent_processes` | Process command lines and arguments | `include_command: true` |
 | `get_agent_services` | Service process arguments | `include_command: true` |
+| `get_agent_services` | Service and target addresses | `include_address: true` |
 | `get_agent_netaddr` | IPv4 and IPv6 address fields | `include_ip: true` |
+| `get_agent_users` | Agent `host_ip` | Always omitted |
 | `get_fim_files` | MD5 and SHA-256 hashes | `include_hashes: true` |
 | `get_manager_logs` | Full log descriptions | `include_description: true` |
 | `get_manager_config` | Secret-like config values | None. Credential-bearing keys are always redacted. |

@@ -51,7 +51,7 @@ export const UNTRUSTED_DATA_NOTE =
 
 // Escape before wrapping so an embedded "</untrusted_siem_data>" cannot
 // close the fence early.
-function escapeUntrusted(value: string): string {
+export function escapeUntrusted(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
