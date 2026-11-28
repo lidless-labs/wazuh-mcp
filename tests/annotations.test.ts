@@ -42,13 +42,13 @@ describe("MCP tool annotations", () => {
     expect(Object.isFrozen(READ_ONLY_TOOL_ANNOTATIONS)).toBe(true);
   });
 
-  it("lists exactly 40 tools, each annotated readOnlyHint, idempotentHint and openWorldHint true", async () => {
+  it("lists exactly 43 tools, each annotated readOnlyHint, idempotentHint and openWorldHint true", async () => {
     const listed = await listToolsOverSdk();
     close = listed.close;
     const { tools } = listed;
 
-    expect(tools).toHaveLength(40);
-    expect(new Set(tools.map((tool) => tool.name)).size).toBe(40);
+    expect(tools).toHaveLength(43);
+    expect(new Set(tools.map((tool) => tool.name)).size).toBe(43);
 
     const unannotated = tools
       .filter(
