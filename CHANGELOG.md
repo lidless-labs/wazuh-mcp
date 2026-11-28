@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add read-only tools for analysisd and remoted statistics and manager log summary counts.
 - Add read-only agent fleet summary, outdated agent, and no-group agent tools.
 - Add the read-only `aggregate_alerts` tool for top alert fields and alert volume histograms over bounded time windows.
 - Add read-only manager daemon and installation info tools, plus cluster status and node synchronization health tools.

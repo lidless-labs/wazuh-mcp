@@ -1479,6 +1479,9 @@ describe("Manager Tools", () => {
   beforeEach(() => {
     mockClient = {
       getManagerLogs: vi.fn(),
+      getManagerStatsAnalysisd: vi.fn(),
+      getManagerStatsRemoted: vi.fn(),
+      getManagerLogSummary: vi.fn(),
       getManagerConfig: vi.fn(),
       getManagerStatus: vi.fn(),
       getManagerInfo: vi.fn(),
@@ -1488,6 +1491,133 @@ describe("Manager Tools", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it("returns analysisd statistics", async () => {
+    vi.mocked(mockClient.getManagerStatsAnalysisd!).mockResolvedValue({
+      data: {
+        affected_items: [{ events_received: 114, events_processed: 57, alerts_written: 3 }],
+        total_affected_items: 1,
+        failed_items: [],
+        total_failed_items: 0,
+      },
+      error: 0,
+    });
+    const result = await tools.get("get_manager_stats_analysisd")!({});
+    expect(parseToolResult(result)).toEqual({
+      stats: { events_received: 114, events_processed: 57, alerts_written: 3 },
+    });
+  });
+
+  it("returns empty analysisd statistics when the response has no item or an empty item", async () => {
+    for (const affected_items of [[], [{}]]) {
+      vi.mocked(mockClient.getManagerStatsAnalysisd!).mockResolvedValue({
+        data: { affected_items, total_affected_items: affected_items.length, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+
+      const result = await tools.get("get_manager_stats_analysisd")!({});
+      expect(parseToolResult(result)).toEqual({ stats: {} });
+    }
+  });
+
+  it("sanitizes analysisd statistics errors", async () => {
+    vi.mocked(mockClient.getManagerStatsAnalysisd!).mockRejectedValue(
+      new Error(
+        "Unexpected response: Authorization: Bearer eyJhbGciOi.eyJzdWIi.c2lnbmF0dXJl" // content-guard: allow secret/bearer-token
+      )
+    );
+    const result = await tools.get("get_manager_stats_analysisd")!({});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).not.toContain("eyJhbGciOi");
+    expect(result.content[0].text).toContain("[REDACTED]");
+  });
+
+  it("returns remoted statistics", async () => {
+    vi.mocked(mockClient.getManagerStatsRemoted!).mockResolvedValue({
+      data: {
+        affected_items: [{ queue_size: 10, tcp_sessions: 4, evt_count: 9089, ctrl_msg_count: 2099 }],
+        total_affected_items: 1,
+        failed_items: [],
+        total_failed_items: 0,
+      },
+      error: 0,
+    });
+    const result = await tools.get("get_manager_stats_remoted")!({});
+    expect(parseToolResult(result)).toEqual({
+      stats: { queue_size: 10, tcp_sessions: 4, evt_count: 9089, ctrl_msg_count: 2099 },
+    });
+  });
+
+  it("returns empty remoted statistics when the response has no item or an empty item", async () => {
+    for (const affected_items of [[], [{}]]) {
+      vi.mocked(mockClient.getManagerStatsRemoted!).mockResolvedValue({
+        data: { affected_items, total_affected_items: affected_items.length, failed_items: [], total_failed_items: 0 },
+        error: 0,
+      });
+
+      const result = await tools.get("get_manager_stats_remoted")!({});
+      expect(parseToolResult(result)).toEqual({ stats: {} });
+    }
+  });
+
+  it("sanitizes remoted statistics errors", async () => {
+    vi.mocked(mockClient.getManagerStatsRemoted!).mockRejectedValue(new Error("remoted unavailable"));
+    const result = await tools.get("get_manager_stats_remoted")!({});
+    expect(result.isError).toBe(true);
+    expect(parseToolResult(result)).toEqual({ error: "remoted unavailable" });
+  });
+
+  it("returns manager log summary counts by tag and level", async () => {
+    vi.mocked(mockClient.getManagerLogSummary!).mockResolvedValue({
+      data: {
+        affected_items: [{ "wazuh-remoted": { all: 9, info: 3, warning: 2, error: 4 } }],
+        total_affected_items: 1,
+        failed_items: [],
+        total_failed_items: 0,
+      },
+      error: 0,
+    });
+    const result = await tools.get("get_manager_log_summary")!({});
+    expect(parseToolResult(result)).toEqual({
+      summary: [{ "wazuh-remoted": { all: 9, info: 3, warning: 2, error: 4 } }],
+    });
+  });
+
+  it("returns an empty manager log summary", async () => {
+    vi.mocked(mockClient.getManagerLogSummary!).mockResolvedValue({
+      data: { affected_items: [], total_affected_items: 0, failed_items: [], total_failed_items: 0 },
+      error: 0,
+    });
+
+    const result = await tools.get("get_manager_log_summary")!({});
+    expect(parseToolResult(result)).toEqual({ summary: [] });
+  });
+
+  it("sanitizes manager log summary errors", async () => {
+    vi.mocked(mockClient.getManagerLogSummary!).mockRejectedValue(new Error("log summary unavailable"));
+    const result = await tools.get("get_manager_log_summary")!({});
+    expect(result.isError).toBe(true);
+    expect(parseToolResult(result)).toEqual({ error: "log summary unavailable" });
+  });
+
+  it("truncates oversized manager statistics responses", async () => {
+    vi.stubEnv("WAZUH_MCP_MAX_RESPONSE_BYTES", "200");
+    vi.mocked(mockClient.getManagerStatsAnalysisd!).mockResolvedValue({
+      data: {
+        affected_items: [
+          Object.fromEntries(Array.from({ length: 100 }, (_, index) => [`counter_${index}`, index])),
+        ],
+        total_affected_items: 1,
+        failed_items: [],
+        total_failed_items: 0,
+      },
+      error: 0,
+    });
+    const result = await tools.get("get_manager_stats_analysisd")!({});
+    const data = parseToolResult(result) as { output: { response_truncated: boolean }; preview: string };
+    expect(data.output.response_truncated).toBe(true);
+    expect(data.preview).toContain("counter_0");
   });
 
   it("should omit manager log descriptions by default", async () => {

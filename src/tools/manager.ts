@@ -19,6 +19,72 @@ export function registerManagerTools(
 ): void {
   registerReadOnlyTool(
     server,
+    "get_manager_stats_analysisd",
+    "Get Wazuh analysisd event processing counters, including decoded, received, processed, dropped, and written events. This endpoint is deprecated in Wazuh 4.14, with removal planned for Wazuh 5.0.",
+    {},
+    async () => {
+      try {
+        const response = await client.getManagerStatsAnalysisd();
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatToolResponse({ stats: response.data.affected_items[0] ?? {} }),
+            },
+          ],
+        };
+      } catch (error) {
+        return toolErrorResponse(error);
+      }
+    }
+  );
+
+  registerReadOnlyTool(
+    server,
+    "get_manager_stats_remoted",
+    "Get Wazuh remoted queue, TCP session, and control and event message counters. This endpoint is deprecated in Wazuh 4.14, with removal planned for Wazuh 5.0.",
+    {},
+    async () => {
+      try {
+        const response = await client.getManagerStatsRemoted();
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatToolResponse({ stats: response.data.affected_items[0] ?? {} }),
+            },
+          ],
+        };
+      } catch (error) {
+        return toolErrorResponse(error);
+      }
+    }
+  );
+
+  registerReadOnlyTool(
+    server,
+    "get_manager_log_summary",
+    "Get counts of recent Wazuh manager log entries by daemon tag and severity level.",
+    {},
+    async () => {
+      try {
+        const response = await client.getManagerLogSummary();
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatToolResponse({ summary: response.data.affected_items }),
+            },
+          ],
+        };
+      } catch (error) {
+        return toolErrorResponse(error);
+      }
+    }
+  );
+
+  registerReadOnlyTool(
+    server,
     "get_manager_status",
     "Get the running state of Wazuh manager daemons such as analysisd, remoted, and wazuh-db.",
     {},
