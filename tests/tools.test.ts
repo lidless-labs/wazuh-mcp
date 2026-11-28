@@ -8,6 +8,7 @@ import { registerVersionTools } from "../src/tools/version.js";
 import { registerDiagnosticTools } from "../src/tools/diagnostics.js";
 import { registerGroupTools } from "../src/tools/groups.js";
 import { registerManagerTools } from "../src/tools/manager.js";
+import { registerClusterTools } from "../src/tools/cluster.js";
 import { registerSyscheckTools } from "../src/tools/syscheck.js";
 import { registerSyscollectorTools } from "../src/tools/syscollector.js";
 import { registerVulnerabilityTools } from "../src/tools/vulnerabilities.js";
@@ -1277,6 +1278,8 @@ describe("Manager Tools", () => {
     mockClient = {
       getManagerLogs: vi.fn(),
       getManagerConfig: vi.fn(),
+      getManagerStatus: vi.fn(),
+      getManagerInfo: vi.fn(),
     };
     tools = captureTools(registerManagerTools, mockClient);
   });
@@ -1438,6 +1441,170 @@ describe("Manager Tools", () => {
     // Caps below 1024 bytes are raised to the 1024-byte floor.
     expect(data.output.max_response_bytes).toBe(1024);
     expect(data.preview).toContain("blob");
+  });
+});
+
+describe("Manager and Cluster Health Tools", () => {
+  let mockClient: Partial<WazuhClient>;
+  let managerTools: Map<string, ToolHandler>;
+  let clusterTools: Map<string, ToolHandler>;
+
+  beforeEach(() => {
+    mockClient = {
+      getManagerStatus: vi.fn(),
+      getManagerInfo: vi.fn(),
+      getClusterStatus: vi.fn(),
+      getClusterNodes: vi.fn(),
+      getClusterHealthcheck: vi.fn(),
+    };
+    managerTools = captureTools(registerManagerTools, mockClient);
+    clusterTools = captureTools(registerClusterTools, mockClient);
+  });
+
+  const apiList = <T>(items: T[], total = items.length) => ({
+    data: { affected_items: items, total_affected_items: total, failed_items: [], total_failed_items: 0 },
+    error: 0,
+    message: "ok",
+  });
+  const clusterStatus = (enabled: string, running: string) => ({
+    data: { enabled, running },
+    error: 0,
+  });
+
+  it("returns manager daemon state and manager information", async () => {
+    vi.mocked(mockClient.getManagerStatus!).mockResolvedValue(apiList([{ "wazuh-analysisd": "running" }]));
+    vi.mocked(mockClient.getManagerInfo!).mockResolvedValue(apiList([{ version: "Wazuh v4.14.0", type: "server" }]));
+    expect(parseToolResult(await managerTools.get("get_manager_status")!({}))).toEqual({ status: { "wazuh-analysisd": "running" } });
+    expect(parseToolResult(await managerTools.get("get_manager_info")!({}))).toEqual({ info: { version: "Wazuh v4.14.0", type: "server" } });
+  });
+
+  it("returns cluster status and disabled cluster messages", async () => {
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValueOnce(clusterStatus("yes", "yes")).mockResolvedValueOnce(clusterStatus("no", "no"));
+    expect(parseToolResult(await clusterTools.get("get_cluster_status")!({}))).toMatchObject({ cluster_enabled: true, cluster_running: true });
+    expect(parseToolResult(await clusterTools.get("get_cluster_status")!({}))).toMatchObject({ message: "Wazuh cluster is disabled" });
+  });
+
+  it("uses the direct cluster status body returned by Wazuh", async () => {
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValue({
+      data: { enabled: "yes", running: "yes" },
+      error: 0,
+    });
+    expect(parseToolResult(await clusterTools.get("get_cluster_status")!({}))).toMatchObject({
+      cluster_enabled: true,
+      cluster_running: true,
+    });
+  });
+
+  it("lists cluster nodes with health, pagination, and hidden IPs", async () => {
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValue(clusterStatus("yes", "yes"));
+    vi.mocked(mockClient.getClusterNodes!).mockResolvedValue(apiList([{ name: "node-1", type: "master", version: "4.14.0", ip: "192.0.2.10" }], 2));
+    vi.mocked(mockClient.getClusterHealthcheck!).mockResolvedValue(apiList([{
+      info: { name: "node-1", type: "master", version: "4.14.0", ip: "192.0.2.10", n_active_agents: 1 },
+      status: { sync_status: "synced" },
+    }]));
+    const result = parseToolResult(await clusterTools.get("get_cluster_nodes")!({ limit: 1, offset: 0 })) as {
+      nodes: Array<Record<string, unknown>>;
+      healthcheck: Array<Record<string, unknown>>;
+      total: number;
+      limit: number;
+      offset: number;
+      pagination: Record<string, unknown>;
+    };
+    expect(result.nodes[0].ip).toBeUndefined();
+    expect((result.healthcheck[0].status as Record<string, unknown>).sync_status).toBe("synced");
+    expect(result).toMatchObject({ total: 2, limit: 1, offset: 0, pagination: { total: 2, limit: 1, offset: 0, has_more: true } });
+  });
+
+  it("includes node IPs when the caller opts in", async () => {
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValue(clusterStatus("yes", "yes"));
+    vi.mocked(mockClient.getClusterNodes!).mockResolvedValue(apiList([{ name: "node-1", ip: "192.0.2.10" }]));
+    vi.mocked(mockClient.getClusterHealthcheck!).mockResolvedValue(apiList([]));
+    const result = parseToolResult(await clusterTools.get("get_cluster_nodes")!({ limit: 10, offset: 0, include_ip: true })) as {
+      nodes: Array<Record<string, unknown>>;
+    };
+    expect(result.nodes[0].ip).toBe("192.0.2.10");
+  });
+
+  it("returns cluster-disabled node list with pagination", async () => {
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValue(clusterStatus("no", "no"));
+    const result = parseToolResult(await clusterTools.get("get_cluster_nodes")!({ limit: 10, offset: 0 })) as {
+      message: string;
+      nodes: unknown[];
+      total: number;
+      limit: number;
+      offset: number;
+      pagination: Record<string, unknown>;
+    };
+    expect(result.message).toContain("cluster is disabled");
+    expect(result.nodes).toEqual([]);
+    expect(result).toMatchObject({ total: 0, limit: 10, offset: 0, pagination: { total: 0, limit: 10, offset: 0 } });
+    expect(mockClient.getClusterNodes).not.toHaveBeenCalled();
+  });
+
+  it("does not request nodes when the cluster is enabled but not running", async () => {
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValue({
+      data: { enabled: "yes", running: "no" },
+      error: 0,
+    });
+    const result = parseToolResult(await clusterTools.get("get_cluster_nodes")!({ limit: 10, offset: 0 })) as {
+      message: string;
+      nodes: unknown[];
+      healthcheck: unknown[];
+    };
+    expect(result.message).toContain("not running");
+    expect(result.nodes).toEqual([]);
+    expect(result.healthcheck).toEqual([]);
+    expect(mockClient.getClusterNodes).not.toHaveBeenCalled();
+    expect(mockClient.getClusterHealthcheck).not.toHaveBeenCalled();
+  });
+
+  it("redacts nested healthcheck node IPs unless requested", async () => {
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValue({
+      data: { enabled: "yes", running: "yes" },
+      error: 0,
+    });
+    vi.mocked(mockClient.getClusterNodes!).mockResolvedValue(apiList([
+      { name: "node-1", type: "master", version: "4.14.0", ip: "192.0.2.10" },
+    ]));
+    vi.mocked(mockClient.getClusterHealthcheck!).mockResolvedValue(apiList([{
+      info: { name: "node-1", type: "master", version: "4.14.0", ip: "192.0.2.10", n_active_agents: 1 },
+      status: { sync_status: "synced", manager_status: "available" },
+    }]));
+
+    const hidden = parseToolResult(await clusterTools.get("get_cluster_nodes")!({ limit: 10, offset: 0 })) as {
+      nodes: Array<Record<string, unknown>>;
+      healthcheck: Array<{ info: Record<string, unknown> }>;
+    };
+    expect(hidden.nodes[0].ip).toBeUndefined();
+    expect(hidden.healthcheck[0].info.ip).toBeUndefined();
+
+    const included = parseToolResult(await clusterTools.get("get_cluster_nodes")!({ limit: 10, offset: 0, include_ip: true })) as {
+      nodes: Array<Record<string, unknown>>;
+      healthcheck: Array<{ info: Record<string, unknown> }>;
+    };
+    expect(included.nodes[0].ip).toBe("192.0.2.10");
+    expect(included.healthcheck[0].info.ip).toBe("192.0.2.10");
+  });
+
+  it("routes health tool errors through safe error handling", async () => {
+    vi.mocked(mockClient.getManagerStatus!).mockRejectedValue(new Error("Bearer test-secret"));
+    vi.mocked(mockClient.getManagerInfo!).mockRejectedValue(new Error("Bearer test-secret"));
+    vi.mocked(mockClient.getClusterStatus!).mockRejectedValue(new Error("Bearer test-secret"));
+    const clusterStatusTool = clusterTools.get("get_cluster_status")!;
+    const statusError = await clusterStatusTool({});
+    const clusterNodes = clusterTools.get("get_cluster_nodes")!;
+    vi.mocked(mockClient.getClusterStatus!).mockResolvedValue(clusterStatus("yes", "yes"));
+    vi.mocked(mockClient.getClusterNodes!).mockRejectedValue(new Error("Bearer test-secret"));
+    const results = [
+      await managerTools.get("get_manager_status")!({}),
+      await managerTools.get("get_manager_info")!({}),
+      statusError,
+      await clusterNodes({ limit: 10, offset: 0 }),
+    ];
+    for (const result of results) {
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain("test-secret");
+    }
   });
 });
 
