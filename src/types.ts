@@ -2,7 +2,7 @@
 export interface WazuhApiResponse<T> {
   data: T;
   error: number;
-  message: string;
+  message?: string;
 }
 
 // Wazuh paginated data wrapper
@@ -36,7 +36,7 @@ export interface WazuhManagerInfo {
   version?: string;
   compilation_date?: string;
   type?: string;
-  max_agents?: number;
+  max_agents?: string;
   openssl_support?: string;
   [key: string]: unknown;
 }
@@ -55,7 +55,17 @@ export interface WazuhClusterNode {
   [key: string]: unknown;
 }
 
-export type WazuhClusterHealthcheck = Record<string, unknown>;
+export interface WazuhClusterHealthcheck {
+  info: {
+    name: string;
+    type: string;
+    version: string;
+    ip: string;
+    n_active_agents: number;
+    [key: string]: unknown;
+  };
+  status: Record<string, unknown>;
+}
 
 // Agent
 export interface WazuhAgent {

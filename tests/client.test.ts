@@ -275,6 +275,29 @@ describe("WazuhClient", () => {
 
       await expect(client.getAgents()).rejects.toThrow(WazuhClientError);
     });
+
+    it("should call the manager and cluster health endpoints with exact paths and query strings", async () => {
+      requestSpy.mockResolvedValueOnce(mockFetchResponse({ data: { affected_items: [] }, error: 0 }));
+      requestSpy.mockResolvedValueOnce(mockFetchResponse({ data: { affected_items: [] }, error: 0 }));
+      requestSpy.mockResolvedValueOnce(mockFetchResponse({ data: { enabled: "yes", running: "yes" }, error: 0 }));
+      requestSpy.mockResolvedValueOnce(mockFetchResponse({ data: { affected_items: [] }, error: 0 }));
+      requestSpy.mockResolvedValueOnce(mockFetchResponse({ data: { affected_items: [] }, error: 0 }));
+
+      await client.getManagerStatus();
+      await client.getManagerInfo();
+      const clusterStatus = await client.getClusterStatus();
+      await client.getClusterNodes({ limit: 7, offset: 14 });
+      await client.getClusterHealthcheck();
+
+      expect(clusterStatus.data).toEqual({ enabled: "yes", running: "yes" });
+      expect(requestSpy.mock.calls.slice(1).map(([url]) => url)).toEqual([
+        "https://wazuh.example.com:55000/manager/status",
+        "https://wazuh.example.com:55000/manager/info",
+        "https://wazuh.example.com:55000/cluster/status",
+        "https://wazuh.example.com:55000/cluster/nodes?limit=7&offset=14",
+        "https://wazuh.example.com:55000/cluster/healthcheck",
+      ]);
+    });
   });
 
   describe("path segment encoding", () => {

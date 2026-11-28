@@ -461,7 +461,7 @@ export class WazuhClient {
     return this.get("/manager/info");
   }
 
-  async getClusterStatus(): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhClusterStatus>>> {
+  async getClusterStatus(): Promise<WazuhApiResponse<WazuhClusterStatus>> {
     return this.get("/cluster/status");
   }
 

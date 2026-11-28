@@ -1,19 +1,41 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import type { WazuhClient } from "../client.js";
+import type { WazuhClusterStatus } from "../types.js";
 import { registerReadOnlyTool } from "./annotations.js";
 import { toolErrorResponse } from "./errors.js";
-import { formatToolResponse, includeIpSchema, paginationMetadata } from "./output.js";
+import { formatToolResponse, paginationMetadata } from "./output.js";
 import { limitSchema, offsetSchema } from "./schemas.js";
 
 function isEnabled(value: string | boolean | undefined): boolean {
   return value === true || value === "yes" || value === "true";
 }
 
-function clusterDisabledResult(status?: { enabled?: string | boolean; running?: string | boolean }) {
+function clusterUnavailableMessage(status: WazuhClusterStatus): string {
+  return isEnabled(status.enabled)
+    ? "Wazuh cluster is enabled but not running"
+    : "Wazuh cluster is disabled";
+}
+
+function redactNodeIps(value: unknown, includeIp: boolean): unknown {
+  if (Array.isArray(value)) return value.map((entry) => redactNodeIps(entry, includeIp));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).flatMap(([key, entry]) =>
+        !includeIp && key.toLowerCase() === "ip"
+          ? []
+          : [[key, redactNodeIps(entry, includeIp)]]
+      )
+    );
+  }
+  return value;
+}
+
+function clusterUnavailableResult(status: WazuhClusterStatus) {
   return {
-    cluster_enabled: isEnabled(status?.enabled),
-    cluster_running: isEnabled(status?.running),
-    message: "Wazuh cluster is disabled",
+    cluster_enabled: isEnabled(status.enabled),
+    cluster_running: isEnabled(status.running),
+    message: clusterUnavailableMessage(status),
   };
 }
 
@@ -26,10 +48,10 @@ export function registerClusterTools(server: McpServer, client: WazuhClient): vo
     async () => {
       try {
         const response = await client.getClusterStatus();
-        const status = response.data.affected_items[0];
-        const result = isEnabled(status?.enabled)
-          ? { cluster_enabled: true, cluster_running: isEnabled(status.running), status }
-          : clusterDisabledResult(status);
+        const status = response.data;
+        const result = isEnabled(status.enabled) && isEnabled(status.running)
+          ? { cluster_enabled: true, cluster_running: true, status }
+          : clusterUnavailableResult(status);
         return { content: [{ type: "text" as const, text: formatToolResponse(result) }] };
       } catch (error) {
         return toolErrorResponse(error);
@@ -44,19 +66,20 @@ export function registerClusterTools(server: McpServer, client: WazuhClient): vo
     {
       limit: limitSchema(25),
       offset: offsetSchema,
-      include_ip: includeIpSchema,
+      include_ip: z.boolean().default(false).describe("Include node IP addresses in the response"),
     },
     async ({ limit, offset, include_ip = false }) => {
       try {
         const statusResponse = await client.getClusterStatus();
-        const status = statusResponse.data.affected_items[0];
-        if (!isEnabled(status?.enabled)) {
+        const status = statusResponse.data;
+        if (!isEnabled(status.enabled) || !isEnabled(status.running)) {
           return {
             content: [{
               type: "text" as const,
               text: formatToolResponse({
-                ...clusterDisabledResult(status),
+                ...clusterUnavailableResult(status),
                 nodes: [],
+                healthcheck: [],
                 total: 0,
                 limit,
                 offset,
@@ -71,16 +94,13 @@ export function registerClusterTools(server: McpServer, client: WazuhClient): vo
           client.getClusterHealthcheck(),
         ]);
         const data = nodesResponse.data;
-        const nodes = data.affected_items.map(({ ip, ...node }) => ({
-          ...node,
-          ...(include_ip && ip !== undefined ? { ip } : {}),
-        }));
+        const nodes = data.affected_items.map((node) => redactNodeIps(node, include_ip));
         return {
           content: [{
             type: "text" as const,
             text: formatToolResponse({
               nodes,
-              healthcheck: healthResponse.data.affected_items,
+              healthcheck: redactNodeIps(healthResponse.data.affected_items, include_ip),
               total: data.total_affected_items,
               limit,
               offset,
