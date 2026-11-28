@@ -29,6 +29,34 @@ export interface WazuhVersionInfo {
   timestamp: string;
 }
 
+export type WazuhManagerStatus = Record<string, string>;
+
+export interface WazuhManagerInfo {
+  path?: string;
+  version?: string;
+  compilation_date?: string;
+  type?: string;
+  max_agents?: number;
+  openssl_support?: string;
+  [key: string]: unknown;
+}
+
+export interface WazuhClusterStatus {
+  enabled: string | boolean;
+  running: string | boolean;
+  [key: string]: unknown;
+}
+
+export interface WazuhClusterNode {
+  name: string;
+  type?: string;
+  version?: string;
+  ip?: string;
+  [key: string]: unknown;
+}
+
+export type WazuhClusterHealthcheck = Record<string, unknown>;
+
 // Agent
 export interface WazuhAgent {
   id: string;

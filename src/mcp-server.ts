@@ -15,6 +15,7 @@ import { registerSyscollectorTools } from "./tools/syscollector.js";
 import { registerRootcheckTools } from "./tools/rootcheck.js";
 import { registerSyscheckTools } from "./tools/syscheck.js";
 import { registerManagerTools } from "./tools/manager.js";
+import { registerClusterTools } from "./tools/cluster.js";
 import { registerGroupTools } from "./tools/groups.js";
 import { registerDiagnosticTools } from "./tools/diagnostics.js";
 import { registerVulnerabilityTools } from "./tools/vulnerabilities.js";
@@ -93,6 +94,7 @@ export function createWazuhMcpServer(deps: WazuhServerDeps = {}): McpServer {
   registerRootcheckTools(server, client);
   registerSyscheckTools(server, client);
   registerManagerTools(server, client);
+  registerClusterTools(server, client);
   registerGroupTools(server, client);
   registerDiagnosticTools(server, client, config, indexerClient);
   registerVulnerabilityTools(server, indexerClient);

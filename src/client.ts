@@ -23,6 +23,11 @@ import type {
   WazuhFimFile,
   WazuhManagerLog,
   WazuhGroup,
+  WazuhManagerStatus,
+  WazuhManagerInfo,
+  WazuhClusterStatus,
+  WazuhClusterNode,
+  WazuhClusterHealthcheck,
 } from "./types.js";
 
 export class WazuhClientError extends Error {
@@ -446,6 +451,28 @@ export class WazuhClient {
     params: Record<string, string | number> = {}
   ): Promise<WazuhApiResponse<Record<string, unknown>>> {
     return this.get("/manager/configuration", params);
+  }
+
+  async getManagerStatus(): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhManagerStatus>>> {
+    return this.get("/manager/status");
+  }
+
+  async getManagerInfo(): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhManagerInfo>>> {
+    return this.get("/manager/info");
+  }
+
+  async getClusterStatus(): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhClusterStatus>>> {
+    return this.get("/cluster/status");
+  }
+
+  async getClusterNodes(
+    params: Record<string, string | number> = {}
+  ): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhClusterNode>>> {
+    return this.get("/cluster/nodes", params);
+  }
+
+  async getClusterHealthcheck(): Promise<WazuhApiResponse<WazuhPaginatedData<WazuhClusterHealthcheck>>> {
+    return this.get("/cluster/healthcheck");
   }
 
   // --- Group methods ---
