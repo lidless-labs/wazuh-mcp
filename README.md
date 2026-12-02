@@ -87,6 +87,6 @@ npm run pack:check
 
 `./scripts/verify` runs tests, type checking, and the build. `npm run pack:check` shows the npm publish payload. [Verification script](scripts/verify) · [Contributing](CONTRIBUTING.md)
 
-The tagged publish workflow runs on version tag pushes or manual dispatch. Its build job verifies and packs the artifact. When `NPM_TOKEN` is unset, the separate publish job is configured to use npm trusted publishing through GitHub Actions OIDC. It uses Node.js 24 and npm 11.5.1 or later to publish the tarball with `--provenance --access public`. [Publish workflow](https://github.com/lidless-labs/wazuh-mcp/blob/v3.0.0/.github/workflows/publish.yml)
+Releases publish from the tagged GitHub Actions workflow with npm provenance. [Publish workflow](https://github.com/lidless-labs/wazuh-mcp/blob/v3.0.0/.github/workflows/publish.yml)
 
 [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
