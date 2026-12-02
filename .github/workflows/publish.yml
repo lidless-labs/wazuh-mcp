@@ -72,7 +72,6 @@ jobs:
       contents: read
       id-token: write
     env:
-      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
       TARBALL: ${{ needs.build.outputs.tarball }}
     steps:
       - name: Set up Node.js
@@ -96,12 +95,5 @@ jobs:
           name: package
           path: ${{ runner.temp }}/package
 
-      - name: Publish with npm token
-        if: env.HAS_NPM_TOKEN == 'true'
-        run: npm publish "$RUNNER_TEMP/package/$TARBALL" --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
       - name: Publish with trusted publishing
-        if: env.HAS_NPM_TOKEN != 'true'
         run: npm publish "$RUNNER_TEMP/package/$TARBALL" --provenance --access public
