@@ -1,6 +1,6 @@
 {
   "name": "wazuh-mcp",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Read-only Wazuh SIEM/XDR control CLI with an MCP adapter",
   "type": "module",
   "main": "dist/index.js",
@@ -26,7 +26,16 @@
     "siem",
     "xdr",
     "security",
-    "model-context-protocol"
+    "model-context-protocol",
+    "wazuh-mcp",
+    "soc",
+    "blue-team",
+    "cybersecurity",
+    "mcp-server",
+    "claude-code",
+    "cursor",
+    "ai-agents",
+    "lidless-labs"
   ],
   "author": "Solomon Neas <me@solomonneas.dev>",
   "license": "MIT",
@@ -60,5 +69,6 @@
     "README.md",
     "LICENSE"
   ],
-  "packageManager": "npm@10.9.7"
+  "packageManager": "npm@10.9.7",
+  "mcpName": "io.github.lidless-labs/wazuh-mcp"
 }

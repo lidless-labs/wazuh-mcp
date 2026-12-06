@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lidless-labs/wazuh-mcp",
+  "title": "Wazuh SIEM MCP Server",
+  "description": "Read-only Wazuh SIEM/XDR MCP server for alerts, agents, CVEs, rules, and CIS posture checks.",
+  "version": "3.0.1",
+  "websiteUrl": "https://lidless.dev/wazuh-mcp",
+  "repository": {
+    "url": "https://github.com/lidless-labs/wazuh-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "wazuh-mcp",
+      "version": "3.0.1",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "WAZUH_URL",
+          "description": "Configuration value for WAZUH_URL",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "WAZUH_USERNAME",
+          "description": "Configuration value for WAZUH_USERNAME",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "WAZUH_PASSWORD",
+          "description": "Configuration value for WAZUH_PASSWORD",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
