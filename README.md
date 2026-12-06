@@ -75,6 +75,38 @@ Version 3.0.0 exposes **46 tools**, 3 resources, and 3 prompts over both MCP tra
 - Tools validate input before sending it upstream. Agent IPs, full alert logs, file hashes, and process command lines require explicit opt-ins on the relevant calls. `get_manager_config` always redacts credential-bearing keys.
 - Tools mark endpoint-supplied text with `<untrusted_siem_data>` where it appears in affected responses. MCP clients should treat the marked text as data. [Security policy](SECURITY.md)
 
+## Why not other Wazuh MCP servers?
+
+| Tool | Runtime | Write access | Prompt-injection / field guards | Local CLI included |
+| --- | --- | --- | --- | --- |
+| **wazuh-mcp** | Node.js / TypeScript (`npx`) | Read-only by design | Minimizes IPs/hashes/logs by default, wraps endpoint strings in `<untrusted_siem_data>` | Yes (`wazuhctrl`) |
+| `gensecaihq/Wazuh-MCP-Server` | Python | Includes active-response writes | Configurable | No |
+| `socfortress/wazuh-mcp-server` | Python | Read/query focused | Standard | No |
+| `gbrigandi/mcp-server-wazuh` | Rust | Read/query focused | Standard | No |
+
+Pick `gensecaihq/Wazuh-MCP-Server` if you want Python with OAuth 2.1 and active-response actions. Pick `wazuh-mcp` if you want a strict read-only Node/TypeScript server with default data minimization, untrusted-data tagging, and a matching shell CLI (`wazuhctrl`).
+
+## FAQ
+
+**Can an AI agent modify Wazuh rules, active response, or agent state through `wazuh-mcp`?**
+No. Upstream POST requests are limited to manager JWT authentication and indexer `_search` queries.
+
+**Does `wazuh-mcp` work with Claude Code, Claude Desktop, Cursor, and Codex?**
+Yes. Run it over stdio via `npx -y wazuh-mcp` or over loopback Streamable HTTP with `wazuh-mcp --http` and a bearer token.
+
+**Do I need the Wazuh Indexer configured to start?**
+No. Manager-only credentials work for agents, rules, decoders, SCA, and diagnostics. Add `WAZUH_INDEXER_URL` when you want alert and vulnerability search.
+
+## Part of Lidless Labs
+
+`wazuh-mcp` is maintained by [Lidless Labs](https://lidless.dev) ([GitHub](https://github.com/lidless-labs)). Related SOC and threat-hunting tools:
+
+- [soc-stack](https://github.com/lidless-labs/soc-stack) - one-command Proxmox SOC lab with Wazuh, TheHive, Cortex, MISP, Zeek, and Suricata
+- [suricata-mcp](https://github.com/lidless-labs/suricata-mcp) - Suricata IDS/IPS EVE JSON alerts and rule workflows over MCP
+- [zeek-mcp](https://github.com/lidless-labs/zeek-mcp) - Zeek and Suricata NSM log querying and C2 hunting over MCP
+- [thehive-mcp](https://github.com/lidless-labs/thehive-mcp) - TheHive 5 case management and alert triage over MCP
+- [mitre-mcp](https://github.com/lidless-labs/mitre-mcp) - local MITRE ATT&CK mapping and coverage analysis over MCP
+
 ## Development
 
 Run these commands from a source checkout. The test suite uses mocked Wazuh services.
