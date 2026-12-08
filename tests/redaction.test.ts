@@ -57,6 +57,27 @@ describe("redactSensitiveConfig", () => {
     expect(result.wodle.alt).toContain("--verbose");
   });
 
+  it("scrubs other URL schemes, token-only userinfo, extra secret parameters and bearer values", () => {
+    const result = redactSensitiveConfig({
+      a: "amqp://u:SEKRET1@mq.example.invalid/vhost",
+      b: "https://ghp_SEKRET2@git.example.invalid/x",
+      c: "https://api.example.invalid/v1?access_token=SEKRET3&sig=SEKRET4&page=2",
+      d: "curl -H 'Authorization: Bearer SEKRET5abcdefghijklmnop' https://x.example.invalid",
+      e: "tool -p SEKRET6 --run",
+    }) as Record<string, string>;
+    const text = JSON.stringify(result);
+    for (const leaked of ["SEKRET1", "SEKRET2", "SEKRET3", "SEKRET4", "SEKRET5", "SEKRET6"]) {
+      expect(text).not.toContain(leaked);
+    }
+    expect(result.c).toContain("page=2");
+    expect(result.e).toContain("--run");
+  });
+
+  it("does not match credential flags inside hyphenated words", () => {
+    const result = redactSensitiveConfig({ note: "use-token rotation, no-pass through mode" });
+    expect(result).toEqual({ note: "use-token rotation, no-pass through mode" });
+  });
+
   it("leaves ordinary values untouched", () => {
     const config = {
       global: { email_notification: "yes", note: "basic setup, no bearer tokens here" },

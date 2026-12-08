@@ -290,7 +290,7 @@ describe("authenticated Streamable HTTP", () => {
 describe("non-loopback bind warning", () => {
   it("builds a cleartext warning only for non-loopback hosts", async () => {
     const { plaintextBindWarning } = await import("../src/mcp-http.js");
-    for (const host of ["127.0.0.1", "127.0.0.2", "localhost", "LOCALHOST", "::1", "[::1]"]) {
+    for (const host of ["127.0.0.1", "127.0.0.2", "localhost", "LOCALHOST", "localhost.", "::1", "[::1]", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1"]) {
       expect(plaintextBindWarning(host), host).toBeUndefined();
     }
     for (const host of ["192.0.2.10", "10.1.2.3", "wazuh-mcp.example.invalid", "2001:db8::1"]) {
@@ -304,7 +304,8 @@ describe("non-loopback bind warning", () => {
   it("does not warn when binding 127.0.0.1", async () => {
     const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await start({ WAZUH_MCP_HTTP_HOST: "127.0.0.1" });
-    expect(stderr.mock.calls.flat().join("\n")).not.toMatch(/plain HTTP/i);
+    expect(http).toBeDefined();
+    expect(stderr.mock.calls.flat().join("\n")).not.toMatch(/non-loopback/i);
   });
 
   it("warns on stderr when bound to a non-loopback interface address", async (context) => {
@@ -317,6 +318,6 @@ describe("non-loopback bind warning", () => {
     http = await createHttpServer();
     const output = stderr.mock.calls.flat().join("\n");
     expect(output).toContain(external.address);
-    expect(output).toMatch(/plain HTTP/i);
+    expect(output).toMatch(/non-loopback/i);
   });
 });

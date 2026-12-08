@@ -14,8 +14,9 @@ const SESSION_IDLE_MS = 30 * 60_000;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function isLoopbackBind(host: string): boolean {
-  const name = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  return name === "localhost" || name === "::1" || /^127(\.\d{1,3}){3}$/.test(name);
+  const name = host.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  return name === "localhost" || /^(0{1,4}:){7}0{0,3}1$/.test(name) || name === "::1" ||
+    /^(::ffff:)?127(\.\d{1,3}){3}$/.test(name);
 }
 
 /** Warning text for a bind address that would expose the plain HTTP listener beyond this machine. */
@@ -221,7 +222,8 @@ export async function createHttpServer(): Promise<HttpServerHandle> {
   });
   const address = listener.address();
   if (!address || typeof address === "string") throw new Error("HTTP listener did not bind a TCP port");
-  const bindWarning = plaintextBindWarning(host);
+  // Judge the address actually bound, so aliases such as ::ffff:127.0.0.1 resolve correctly.
+  const bindWarning = plaintextBindWarning(address.address);
   if (bindWarning) console.error(bindWarning);
   const reaper = setInterval(() => {
     for (const session of resources) {

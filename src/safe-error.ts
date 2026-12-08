@@ -16,19 +16,19 @@ const SECRET_PATTERNS = [
 
 // Free-form strings (config values, command lines) that may embed credentials.
 // Unlike sanitizeErrorMessage this never truncates and leaves ordinary words alone.
-const EMBEDDED_SECRET_PATTERNS = [
-  SECRET_PATTERNS[2],
-  SECRET_PATTERNS[3],
-  SECRET_PATTERNS[4],
-  /(--?(?:password|passwd|pass|pwd|token|secret|api[-_]?key|apikey)(?:=|\s+))("[^"]*"|'[^']*'|\S+)/gi,
+const EMBEDDED_SECRET_PATTERNS: Array<[RegExp, string]> = [
+  // scheme://user:pass@host and scheme://token@host
+  [/\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@:]+):([^\s/@]+)@/gi, "$1[REDACTED]:[REDACTED]@"],
+  [/\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@:]+)@/gi, "$1[REDACTED]@"],
+  [/([?&](?:password|passwd|token|access[_-]?token|secret|client[_-]?secret|api[_-]?key|apikey|key|sig|signature)=)[^&\s]+/gi, "$1[REDACTED]"],
+  [/\beyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\b/g, "[REDACTED]"],
+  [/\b(bearer\s+)[a-z0-9._~+/=-]{16,}/gi, "$1[REDACTED]"],
+  // Flags only at a word start, so hyphenated words like "use-token" are left alone.
+  [/(^|\s)(--?(?:password|passwd|pass|pwd|p|token|secret|api[-_]?key|apikey)(?:=|\s+))("[^"]*"|'[^']*'|\S+)/gi, "$1$2[REDACTED]"],
 ];
 
 export function scrubEmbeddedSecrets(text: string): string {
-  return text
-    .replace(EMBEDDED_SECRET_PATTERNS[0], "$1[REDACTED]:[REDACTED]@")
-    .replace(EMBEDDED_SECRET_PATTERNS[1], "$1[REDACTED]")
-    .replace(EMBEDDED_SECRET_PATTERNS[2], "[REDACTED]")
-    .replace(EMBEDDED_SECRET_PATTERNS[3], "$1[REDACTED]");
+  return EMBEDDED_SECRET_PATTERNS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);
 }
 
 export function sanitizeErrorMessage(message: string, secrets: string[] = []): string {
