@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `get_manager_config` now also redacts webhook-style keys such as `hook_url`, and scrubs URL credentials, secret query parameters and credential flags inside string values.
+- The Streamable HTTP listener prints a stderr warning when `WAZUH_MCP_HTTP_HOST` is a non-loopback address, because it serves plain HTTP.
+
 ## [3.0.0] - 2026-12-01
 
 ### Upgrading from 2.1.0
