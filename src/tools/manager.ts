@@ -183,7 +183,7 @@ export function registerManagerTools(
   registerReadOnlyTool(
     server,
     "get_manager_config",
-    "Get the active Wazuh manager configuration for a specific section. Credential-bearing values (passwords, tokens, keys, certificates) are always redacted.",
+    "Get the active Wazuh manager configuration for a specific section. Credential-bearing values (passwords, tokens, keys, certificates, webhook URLs) are always redacted.",
     {
       section: managerSectionSchema
         .optional()
