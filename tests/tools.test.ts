@@ -1718,6 +1718,33 @@ describe("Manager Tools", () => {
     expect((data.output as Record<string, unknown>).sensitive_config_included).toBe(false);
   });
 
+  it("should redact integration hook_url values returned by get_manager_config", async () => {
+    vi.mocked(mockClient.getManagerConfig!).mockResolvedValue({
+      data: {
+        integration: [
+          {
+            name: "slack",
+            hook_url: "https://hooks.example.invalid/services/T000/B000/PLACEHOLDER",
+            level: "10",
+          },
+        ],
+      },
+      error: 0,
+      message: "ok",
+    });
+
+    const handler = tools.get("get_manager_config")!;
+    const result = await handler({});
+    const text = result.content[0].text;
+    const data = parseToolResult(result) as {
+      configuration: { integration: Array<{ hook_url: string; name: string }> };
+    };
+
+    expect(data.configuration.integration[0].hook_url).toBe("[REDACTED]");
+    expect(data.configuration.integration[0].name).toBe("slack");
+    expect(text).not.toContain("PLACEHOLDER");
+  });
+
   it("should keep redacting when the legacy server flag is set and the caller asks for sensitive config", async () => {
     // The unredacted path no longer exists: neither the old environment flag
     // nor a model-supplied argument can return credential-bearing values.

@@ -14,6 +14,23 @@ const SECRET_PATTERNS = [
   /\beyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\b/g,
 ];
 
+// Free-form strings (config values, command lines) that may embed credentials.
+// Unlike sanitizeErrorMessage this never truncates and leaves ordinary words alone.
+const EMBEDDED_SECRET_PATTERNS = [
+  SECRET_PATTERNS[2],
+  SECRET_PATTERNS[3],
+  SECRET_PATTERNS[4],
+  /(--?(?:password|passwd|pass|pwd|token|secret|api[-_]?key|apikey)(?:=|\s+))("[^"]*"|'[^']*'|\S+)/gi,
+];
+
+export function scrubEmbeddedSecrets(text: string): string {
+  return text
+    .replace(EMBEDDED_SECRET_PATTERNS[0], "$1[REDACTED]:[REDACTED]@")
+    .replace(EMBEDDED_SECRET_PATTERNS[1], "$1[REDACTED]")
+    .replace(EMBEDDED_SECRET_PATTERNS[2], "[REDACTED]")
+    .replace(EMBEDDED_SECRET_PATTERNS[3], "$1[REDACTED]");
+}
+
 export function sanitizeErrorMessage(message: string, secrets: string[] = []): string {
   let sanitized = message;
   // Longest first: a short secret (e.g. the username) that is a substring of a

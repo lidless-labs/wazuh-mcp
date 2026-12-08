@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { request } from "node:http";
+import { networkInterfaces } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -283,5 +284,39 @@ describe("authenticated Streamable HTTP", () => {
     await connect(url);
     await Promise.all([http!.close(), http!.close()]);
     await expect(fetch(`${url}/healthz`)).rejects.toThrow();
+  });
+});
+
+describe("non-loopback bind warning", () => {
+  it("builds a cleartext warning only for non-loopback hosts", async () => {
+    const { plaintextBindWarning } = await import("../src/mcp-http.js");
+    for (const host of ["127.0.0.1", "127.0.0.2", "localhost", "LOCALHOST", "::1", "[::1]"]) {
+      expect(plaintextBindWarning(host), host).toBeUndefined();
+    }
+    for (const host of ["192.0.2.10", "10.1.2.3", "wazuh-mcp.example.invalid", "2001:db8::1"]) {
+      const warning = plaintextBindWarning(host);
+      expect(warning, host).toContain(host);
+      expect(warning).toMatch(/plain HTTP/i);
+      expect(warning).toMatch(/TLS/);
+    }
+  });
+
+  it("does not warn when binding 127.0.0.1", async () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await start({ WAZUH_MCP_HTTP_HOST: "127.0.0.1" });
+    expect(stderr.mock.calls.flat().join("\n")).not.toMatch(/plain HTTP/i);
+  });
+
+  it("warns on stderr when bound to a non-loopback interface address", async (context) => {
+    const external = Object.values(networkInterfaces())
+      .flat()
+      .find((entry) => entry && entry.family === "IPv4" && !entry.internal);
+    if (!external) return context.skip();
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    configure({ WAZUH_MCP_HTTP_HOST: external.address });
+    http = await createHttpServer();
+    const output = stderr.mock.calls.flat().join("\n");
+    expect(output).toContain(external.address);
+    expect(output).toMatch(/plain HTTP/i);
   });
 });

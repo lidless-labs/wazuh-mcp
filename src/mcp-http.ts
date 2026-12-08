@@ -13,6 +13,20 @@ const MAX_SESSIONS = 128;
 const SESSION_IDLE_MS = 30 * 60_000;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+function isLoopbackBind(host: string): boolean {
+  const name = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return name === "localhost" || name === "::1" || /^127(\.\d{1,3}){3}$/.test(name);
+}
+
+/** Warning text for a bind address that would expose the plain HTTP listener beyond this machine. */
+export function plaintextBindWarning(host: string): string | undefined {
+  if (isLoopbackBind(host)) return undefined;
+  return `Warning: wazuh-mcp is serving plain HTTP on non-loopback address ${host}. ` +
+    "The bearer token and all SIEM responses cross the network unencrypted. " +
+    "Terminate TLS in front of it with a reverse proxy, or keep clients on a private tunnel or tailnet, " +
+    "or bind 127.0.0.1.";
+}
+
 function equalSecret(a: string, b: string): boolean {
   return timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 }
@@ -207,6 +221,8 @@ export async function createHttpServer(): Promise<HttpServerHandle> {
   });
   const address = listener.address();
   if (!address || typeof address === "string") throw new Error("HTTP listener did not bind a TCP port");
+  const bindWarning = plaintextBindWarning(host);
+  if (bindWarning) console.error(bindWarning);
   const reaper = setInterval(() => {
     for (const session of resources) {
       if (session.active === 0 && Date.now() - session.lastUsed > SESSION_IDLE_MS) {
