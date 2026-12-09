@@ -1,0 +1,4 @@
+# Synthetic test fixture: a placeholder bearer value against an .invalid host in
+# the redaction test. Not a real credential. The same line appears in two commits.
+cb87b4f492cecded3ec1b4ced539a0de8bdb57ae:tests/redaction.test.ts:curl-auth-header:65
+be90dbc95a5ece8652235f931d1140704a4db9a8:tests/redaction.test.ts:curl-auth-header:65
